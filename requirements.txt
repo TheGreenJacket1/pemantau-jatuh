@@ -1,0 +1,10 @@
+# Core dependencies for Smart Fall Detection.
+# MediaPipe 0.10.35 supports the Tasks API used by this project.
+# OpenCV 4.12+ fixes the crafted-JPEG memory corruption issue affecting 4.10/4.11.
+# OpenCV 4.12 wheels for Python 3.11 require NumPy 2.x; keep a compatible 2.2 release.
+
+numpy==2.2.6
+opencv-contrib-python==4.12.0.88
+mediapipe==0.10.35
+requests==2.34.2
+python-dotenv==1.2.4

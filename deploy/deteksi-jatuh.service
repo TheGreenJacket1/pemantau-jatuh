@@ -1,0 +1,16 @@
+# Linux (mis. Raspberry Pi / mini PC). Salin ke /etc/systemd/system/, sesuaikan User dan path, lalu:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now deteksi-jatuh
+[Unit]
+Description=Pemantau Jatuh
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/deteksi-jatuh
+ExecStart=/home/pi/deteksi-jatuh/.venv/bin/python run.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

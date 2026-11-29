@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Akun &amp; Perangkat | Pemantau Jatuh</title>
+<style>
+/* Pemantau Jatuh | sistem antarmuka editorial
+   Kertas tulang, tinta hampir hitam, satu aksen biru sinyal.
+   Merah dipakai hanya untuk satu arti: jatuh terdeteksi.
+   Serif besar untuk judul, sans bersih untuk kontrol. */
+:root{
+  color-scheme:light;
+  --kertas:#F5F4EF;--permukaan:#FFFFFF;--tinta:#121410;--redam:#5B5F57;
+  --garis:#DCDAD1;--garis-tegas:#B3B1A5;
+  --aksen:#1C3FAA;--aksen-gelap:#16308A;--aksen-lembut:#E9EDF9;
+  --aman:#1E6243;--waspada:#845200;--bahaya:#B3141B;--bahaya-lembut:#FBEDEB;
+  --radius:4px;--lebar:1180px;--jarak:clamp(18px,4vw,40px);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--kertas);color:var(--tinta);font:16px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.02em;line-height:1.14;margin:0}
+h1{font-size:clamp(2rem,5.2vw,3rem)}
+h2{font-size:clamp(1.3rem,2.3vw,1.6rem);line-height:1.24}
+p{margin:0 0 1em}p:last-child{margin-bottom:0}
+a{color:var(--aksen);text-decoration-thickness:1px;text-underline-offset:3px;transition:color 220ms var(--ease)}
+a:hover{color:var(--tinta)}
+img{max-width:100%}
+:focus-visible{outline:3px solid var(--tinta);outline-offset:3px;border-radius:2px}
+[hidden]{display:none!important}
+button,.tombol,.link{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;padding:10px 16px;font:600 .93rem/1.2 var(--sans);
+  color:var(--tinta);background:var(--permukaan);
+  border:1px solid var(--garis-tegas);border-radius:var(--radius);
+  cursor:pointer;text-decoration:none;
+  transition:background-color 220ms var(--ease),border-color 220ms var(--ease),color 220ms var(--ease),transform 160ms var(--ease)}
+button:hover:not(:disabled),.tombol:hover,.link:hover{background:var(--tinta);border-color:var(--tinta);color:var(--permukaan)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.utama,.primary{background:var(--aksen);border-color:var(--aksen);color:#fff}
+.utama:hover:not(:disabled),.primary:hover{background:var(--aksen-gelap);border-color:var(--aksen-gelap);color:#fff}
+.bahaya,.danger{color:var(--bahaya);border-color:#DCB6B2}
+.bahaya:hover:not(:disabled),.danger:hover{background:var(--bahaya);border-color:var(--bahaya);color:#fff}
+input,select,textarea{width:100%;min-height:44px;padding:10px 12px;font:inherit;color:var(--tinta);
+  background:var(--permukaan);border:1px solid var(--garis-tegas);border-radius:var(--radius);
+  transition:border-color 200ms var(--ease),box-shadow 200ms var(--ease)}
+input:focus,select:focus,textarea:focus{border-color:var(--aksen);outline:0;box-shadow:0 0 0 3px var(--aksen-lembut)}
+.catatan,.muted{color:var(--redam);font-size:.88rem;line-height:1.6}
+.catatan{margin:12px 0 0}
+.kartu,.card{background:var(--permukaan);border:1px solid var(--garis);border-radius:var(--radius);
+  padding:clamp(18px,2.4vw,26px);margin-bottom:20px}
+.kartu>h2,.card>h2{font-size:clamp(1.18rem,2vw,1.4rem);margin-bottom:14px}
+.kartu>p{color:var(--redam);font-size:.92rem}
+.kartu-kepala{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-bottom:16px}
+.kartu-kepala h2{margin:0}
+.baris{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tapak{background:var(--kertas);border-bottom:1px solid var(--garis)}
+.tapak-isi{max-width:var(--lebar);margin:0 auto;padding:14px var(--jarak);display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+.merek{display:flex;align-items:baseline;gap:14px;margin-right:auto;min-width:0}
+.merek-nama{font-family:var(--serif);font-size:1.32rem;letter-spacing:-.02em;white-space:nowrap}
+.merek-nama a{color:inherit;text-decoration:none}
+.merek-lokasi{font-size:.8rem;color:var(--redam);border-left:1px solid var(--garis-tegas);padding-left:14px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.merek-lokasi:empty{display:none}
+.tapak-aksi{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.taut{font-size:.9rem;font-weight:600;color:var(--tinta);text-decoration:none;
+  border-bottom:1px solid transparent;padding-bottom:2px;transition:border-color 220ms var(--ease)}
+.taut:hover{border-bottom-color:var(--tinta);color:var(--tinta)}
+.taut[aria-current=page]{border-bottom-color:var(--aksen)}
+main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--jarak) 72px}
+main.sempit{max-width:940px}
+.reveal-on-scroll{opacity:0;transform:translateY(12px);transition:opacity 520ms var(--ease),transform 520ms var(--ease)}
+.reveal-on-scroll.is-visible{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){
+  .reveal-on-scroll{opacity:1;transform:none;transition:none}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* Portal akun */
+.auth{max-width:520px;margin:clamp(20px,6vh,64px) auto}
+.auth .kartu{padding:clamp(22px,4vw,34px)}
+#auth-title{font-size:clamp(1.7rem,3.4vw,2.2rem)}
+#auth-desc{margin:8px 0 24px;font-size:.92rem}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:650;font-size:.88rem;margin-bottom:6px}
+.dua{display:grid;grid-template-columns:1fr;gap:0 18px}
+@media(min-width:640px){.dua{grid-template-columns:1fr 1fr}}
+.notice{margin-top:16px;padding:12px 14px;font-size:.88rem;border:1px solid var(--garis);
+  border-radius:var(--radius);background:#F7F6F0;color:var(--redam);min-height:46px;
+  display:flex;align-items:center;line-height:1.5}
+.notice:empty{display:none}
+.notice.ok{background:#EEF5EF;border-color:#C6DCCB;color:#1E5B3D}
+.notice.error{background:var(--bahaya-lembut);border-color:#E3B9B5;color:var(--bahaya)}
+.kepala-halaman{padding-bottom:clamp(18px,3vw,28px);margin-bottom:clamp(20px,3vw,30px);border-bottom:1px solid var(--garis)}
+.kepala-halaman h1{font-size:clamp(1.8rem,4.4vw,2.6rem)}
+.kepala-halaman p{color:var(--redam);max-width:62ch;margin:12px 0 0}
+.aksi-baris{margin-top:20px;padding-top:18px;border-top:1px solid var(--garis)}
+@media(max-width:640px){
+  .tapak-isi{align-items:flex-start}
+  .tapak-aksi{gap:8px 16px}
+  .merek-lokasi{max-width:60vw}
+}
+</style></head><body>
+<header class="tapak">
+<div class="tapak-isi">
+<div class="merek"><span class="merek-nama"><a href="/pantau">Pemantau Jatuh</a></span><span class="merek-lokasi">Akun dan perangkat</span></div>
+<nav class="tapak-aksi" aria-label="Navigasi akun">
+<a class="taut" href="/pantau">Dashboard pemantauan</a>
+<a class="taut" href="/panduan">Panduan pengguna</a>
+<button id="logout" class="bahaya" hidden>Keluar akun</button>
+</nav>
+</div>
+</header>
+<main class="sempit">
+<section id="auth" class="auth">
+<div class="kartu">
+<h1 id="auth-title">Masuk akun</h1>
+<p id="auth-desc" class="catatan">Gunakan akun pribadi untuk mengelola konfigurasi perangkat.</p>
+<form id="auth-form">
+<div class="field"><label for="username">Username</label><input id="username" minlength="3" maxlength="32" autocomplete="username" required></div>
+<div class="field" id="email-wrap" hidden><label for="email">Email</label><input id="email" type="email" maxlength="254" autocomplete="email"></div>
+<div class="field"><label for="password">Kata sandi</label><input id="password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required></div>
+<div class="baris"><button id="auth-submit" class="utama">Masuk</button><button id="toggle-auth" type="button">Buat akun</button></div>
+</form>
+<div id="auth-msg" class="notice" role="status" aria-live="polite"></div>
+</div>
+</section>
+
+<section id="settings" hidden>
+<div class="kepala-halaman">
+<h1 id="welcome">Konfigurasi akun</h1>
+<p>Konfigurasi di bawah ini disimpan terpisah untuk setiap akun. Kredensial kamera dan Telegram dienkripsi saat disimpan.</p>
+</div>
+
+<div class="kartu">
+<h2>Kamera IP Webcam</h2>
+<p>Pastikan aplikasi IP Webcam aktif dan HP serta server berada di jaringan yang dapat saling menjangkau. Contoh alamat: http://192.168.1.10:8080</p>
+<div class="field"><label for="camera-url">Alamat kamera</label><input id="camera-url" type="url" placeholder="http://192.168.1.10:8080" maxlength="300"></div>
+<div class="dua">
+<div class="field"><label for="camera-user">Username kamera (jika ada)</label><input id="camera-user" autocomplete="off" maxlength="128"></div>
+<div class="field"><label for="camera-pass">Password kamera (jika ada)</label><input id="camera-pass" type="password" autocomplete="new-password" maxlength="256" placeholder="Kosongkan untuk mempertahankan password tersimpan"></div>
+</div>
+<div class="baris">
+<button id="camera-detect" type="button">Deteksi kamera otomatis</button>
+<button id="camera-save" class="utama">Simpan kamera</button>
+<button id="camera-test" type="button">Uji koneksi</button>
+<button id="camera-delete" class="bahaya">Hapus konfigurasi</button>
+</div>
+<div id="camera-msg" class="notice" role="status" aria-live="polite">Belum memuat status kamera.</div>
+</div>
+
+<div class="kartu">
+<h2>Notifikasi Telegram</h2>
+<p>Buat bot melalui @BotFather, lalu masukkan token dan Chat ID tujuan. Token tidak pernah ditampilkan kembali setelah disimpan.</p>
+<div class="field"><label for="telegram-token">Bot Token</label><input id="telegram-token" type="password" autocomplete="new-password" maxlength="128" placeholder="Kosongkan untuk mempertahankan token tersimpan"></div>
+<div class="field"><label for="telegram-chat">Chat ID</label><input id="telegram-chat" maxlength="128" placeholder="Contoh: 123456789"></div>
+<div class="baris">
+<button id="telegram-save" class="utama">Simpan Telegram</button>
+<button id="telegram-test" type="button">Uji notifikasi</button>
+<button id="telegram-delete" class="bahaya">Hapus konfigurasi</button>
+</div>
+<div id="telegram-msg" class="notice" role="status" aria-live="polite">Belum memuat status Telegram.</div>
+</div>
+
+<div class="kartu">
+<h2>Status integrasi</h2>
+<p>Setiap akun memiliki mesin deteksi, sumber kamera, riwayat kejadian, folder foto, dan konfigurasi Telegram yang terpisah. Jumlah mesin yang dapat aktif bersamaan dibatasi oleh administrator server (MAKS_MESIN). Pastikan kamera benar-benar terhubung sebelum mengandalkan pemantauan.</p>
+</div>
+</section>
+<script>
+const $=s=>document.querySelector(s), H={'Content-Type':'application/json','X-Requested-With':'deteksi-jatuh'};
+let mode='login', busy=false;
+function pesan(el,msg,kind=''){el.textContent=msg;el.className='notice'+(kind?' '+kind:'')}
+async function api(url,opt={}){const r=await fetch(url,{credentials:'same-origin',...opt,headers:{...H,...(opt.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||'Permintaan gagal ('+r.status+').');return d}
+function tunggu(btn,v){btn.disabled=v}
+function setMode(v){mode=v;$('#auth-title').textContent=v==='login'?'Masuk akun':'Buat akun';$('#auth-desc').textContent=v==='login'?'Gunakan akun pribadi untuk mengelola konfigurasi perangkat.':'Daftarkan akun baru. Kata sandi minimal 12 karakter.';$('#email-wrap').hidden=v==='login';$('#email').required=v==='register';$('#password').autocomplete=v==='login'?'current-password':'new-password';$('#password').minLength=v==='login'?1:12;$('#auth-submit').textContent=v==='login'?'Masuk':'Daftar';$('#toggle-auth').textContent=v==='login'?'Buat akun':'Sudah punya akun? Masuk';pesan($('#auth-msg'),'');}
+async function muat(){try{const u=await api('/api/akun/saya',{headers:{}});$('#auth').hidden=true;$('#settings').hidden=false;$('#logout').hidden=false;$('#welcome').textContent='Akun: '+u.username+' ('+u.email+')';const c=await api('/api/akun/konfigurasi',{headers:{}});$('#camera-url').value=c.kamera_url||'';$('#camera-user').value=c.kamera_username||'';$('#camera-pass').value='';pesan($('#camera-msg'),c.kamera_url?'Alamat kamera tersimpan. Password '+(c.kamera_password_tersimpan?'tersimpan':'belum diatur')+'.':'Belum ada konfigurasi kamera.');$('#telegram-token').value='';$('#telegram-chat').value=c.telegram_chat_id||'';pesan($('#telegram-msg'),c.telegram_token_tersimpan?'Token tersimpan terenkripsi. Chat ID: '+(c.telegram_chat_id||'—')+'.':'Belum ada konfigurasi Telegram.');}catch{$('#auth').hidden=false;$('#settings').hidden=true;$('#logout').hidden=true;}}
+$('#toggle-auth').onclick=()=>setMode(mode==='login'?'register':'login');
+$('#auth-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;tunggu($('#auth-submit'),true);try{const d={username:$('#username').value,password:$('#password').value};let url='/api/akun/masuk';if(mode==='register'){d.email=$('#email').value;url='/api/akun/daftar'}await api(url,{method:'POST',body:JSON.stringify(d)});await muat()}catch(x){pesan($('#auth-msg'),x.message,'error')}finally{busy=false;tunggu($('#auth-submit'),false)}};
+$('#logout').onclick=async()=>{try{await api('/api/akun/keluar',{method:'POST'});location.reload()}catch(e){pesan($('#auth-msg'),e.message,'error')}};
+$('#camera-detect').onclick=async()=>{const b=$('#camera-detect');tunggu(b,true);pesan($('#camera-msg'),'Memindai jaringan lokal untuk mencari IP Webcam...');try{const d=await api('/api/akun/kamera/deteksi',{method:'POST',body:'{}'});$('#camera-url').value=d.kamera_url;pesan($('#camera-msg'),d.pesan+' '+d.kamera_url,'ok')}catch(e){pesan($('#camera-msg'),e.message,'error')}finally{tunggu(b,false)}};
+$('#camera-save').onclick=async()=>{const b=$('#camera-save');tunggu(b,true);try{await api('/api/akun/konfigurasi/kamera',{method:'PUT',body:JSON.stringify({url:$('#camera-url').value,username:$('#camera-user').value,password:$('#camera-pass').value})});$('#camera-pass').value='';pesan($('#camera-msg'),'Konfigurasi kamera tersimpan. Tekan Uji koneksi untuk memeriksa gambar.','ok')}catch(e){pesan($('#camera-msg'),e.message,'error')}finally{tunggu(b,false)}};
+$('#camera-test').onclick=async()=>{const b=$('#camera-test');tunggu(b,true);try{const d=await api('/api/akun/kamera/uji',{method:'POST',body:'{}'});pesan($('#camera-msg'),d.pesan+' ('+d.byte+' byte).','ok')}catch(e){pesan($('#camera-msg'),e.message,'error')}finally{tunggu(b,false)}};
+$('#camera-delete').onclick=async()=>{if(!confirm('Hapus konfigurasi kamera akun ini?'))return;try{await api('/api/akun/konfigurasi/kamera',{method:'DELETE'});$('#camera-url').value=$('#camera-user').value=$('#camera-pass').value='';pesan($('#camera-msg'),'Konfigurasi kamera dihapus.','ok')}catch(e){pesan($('#camera-msg'),e.message,'error')}};
+$('#telegram-save').onclick=async()=>{const b=$('#telegram-save');tunggu(b,true);try{await api('/api/akun/konfigurasi/telegram',{method:'PUT',body:JSON.stringify({token:$('#telegram-token').value,chat_id:$('#telegram-chat').value})});$('#telegram-token').value='';pesan($('#telegram-msg'),'Token dan Chat ID tersimpan terenkripsi.','ok')}catch(e){pesan($('#telegram-msg'),e.message,'error')}finally{tunggu(b,false)}};
+$('#telegram-test').onclick=async()=>{const b=$('#telegram-test');tunggu(b,true);try{const d=await api('/api/akun/telegram/uji',{method:'POST',body:'{}'});pesan($('#telegram-msg'),d.pesan,'ok')}catch(e){pesan($('#telegram-msg'),e.message,'error')}finally{tunggu(b,false)}};
+$('#telegram-delete').onclick=async()=>{if(!confirm('Hapus token dan Chat ID Telegram akun ini?'))return;try{await api('/api/akun/konfigurasi/telegram',{method:'DELETE'});$('#telegram-token').value=$('#telegram-chat').value='';pesan($('#telegram-msg'),'Konfigurasi Telegram dihapus.','ok')}catch(e){pesan($('#telegram-msg'),e.message,'error')}};
+setMode('login');muat();
+</script>
+<script>
+(() => {
+  const nodes = document.querySelectorAll('main .kartu, main .card');
+  if (!nodes.length || !('IntersectionObserver' in window) ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const observer = new IntersectionObserver((entries, instance) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        instance.unobserve(entry.target);
+      }
+    }
+  }, { threshold: 0.08 });
+  nodes.forEach(node => {
+    node.classList.add('reveal-on-scroll');
+    observer.observe(node);
+  });
+})();
+</script>
+</main>
+</body></html>

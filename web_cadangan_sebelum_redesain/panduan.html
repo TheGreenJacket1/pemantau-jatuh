@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panduan Pengguna | Pemantau Jatuh</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f0;--ink:#17252b;--muted:#617078;--line:#d7e0dc;--accent:#087568;--warn:#8a5900;--danger:#9e2721}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,Segoe UI,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:16px max(3vw,16px);display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center}
+h1{font-size:1.25rem;margin:0}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:var(--accent)}
+main{max-width:900px;margin:24px auto;padding:0 16px 60px}.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin:14px 0}
+h2{font-size:1.15rem;margin:0 0 10px}h3{font-size:1rem;margin:18px 0 6px}p{margin:7px 0 12px}ul,ol{padding-left:24px;margin:8px 0 14px}
+li{margin:5px 0}.note{border-left:4px solid var(--warn);padding:10px 14px;background:#fff8e8;border-radius:6px}
+.danger{border-left:4px solid var(--danger);padding:10px 14px;background:#fff0ef;border-radius:6px}
+code{background:#edf2f0;padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}
+small,.muted{color:var(--muted)}
+</style></head>
+<body>
+<header><div><h1>Pemantau Jatuh — Panduan Pengguna</h1><small>Petunjuk konfigurasi dan pengoperasian</small></div><nav><a href="/akun">Akun & perangkat</a><a href="/pantau">Dashboard pemantauan</a></nav></header>
+<main>
+<section class="card">
+<h2>1. Membuat akun</h2>
+<ol><li>Buka <a href="/akun">Akun & perangkat</a>, lalu pilih Buat akun.</li><li>Isi username, email, dan kata sandi minimal 12 karakter.</li><li>Setelah berhasil, akun otomatis masuk. Gunakan akun sendiri agar riwayat dan perangkat tetap terpisah.</li></ol>
+</section>
+<section class="card">
+<h2>2. Menghubungkan kamera IP Webcam</h2>
+<ol><li>Hubungkan HP dan server aplikasi ke jaringan yang sama atau jaringan privat yang saling terhubung.</li><li>Buka IP Webcam di HP dan tekan Start Server.</li><li>Catat alamat IP serta port yang tampil, biasanya <code>http://IP-HP:8080</code>.</li><li>Di Akun & perangkat, masukkan alamat dasar kamera. Jangan tambahkan <code>/video</code>.</li><li>Isi username/password kamera bila diaktifkan, klik Simpan kamera, lalu Uji koneksi.</li></ol>
+<p>Uji koneksi harus menyatakan kamera mengirim gambar JPEG.</p>
+<div class="danger"><strong>Catatan deployment cloud:</strong> server cloud tidak dapat menjangkau IP LAN HP seperti 192.168.x.x atau 10.x.x.x secara langsung. Template deployment memblokir alamat privat untuk mengurangi SSRF. Diperlukan VPN/relay privat atau edge agent yang terautentikasi. Jangan membuka port IP Webcam langsung ke internet atau menonaktifkan pembatasan keamanan hanya agar IP privat bisa disimpan.</div>
+</section>
+<section class="card">
+<h2>3. Menyiapkan notifikasi Telegram (opsional)</h2>
+<ol><li>Buat bot melalui @BotFather.</li><li>Simpan Bot Token dan dapatkan Chat ID akun/grup tujuan.</li><li>Masukkan token dan Chat ID pada bagian Notifikasi Telegram.</li><li>Klik Simpan Telegram, lalu Uji notifikasi.</li><li>Pastikan pesan tes diterima. Gunakan satu token bot untuk satu akun pemantauan.</li></ol>
+<p class="muted">Jangan membagikan Bot Token. Jika bocor, cabut/ganti melalui BotFather dan perbarui pengaturan.</p>
+</section>
+<section class="card">
+<h2>4. Memulai pemantauan</h2>
+<ol><li>Buka Dashboard pemantauan.</li><li>Pastikan status kamera dan Telegram sesuai.</li><li>Klik Mulai pemantauan.</li><li>Pastikan gambar tampil, FPS bergerak, dan status kamera menunjukkan TERHUBUNG.</li></ol>
+<div class="danger"><strong>Penting:</strong> layar kosong, FPS 0, kamera terputus, atau status KAMERA BELUM SIAP berarti sistem tidak sedang memantau jatuh. Jangan mengandalkan sistem sebelum kamera benar-benar tersambung.</div>
+</section>
+<section class="card">
+<h2>5. Memahami status</h2>
+<ul><li><strong>MESIN BERHENTI:</strong> mesin belum berjalan.</li><li><strong>MESIN AKTIF, KAMERA BELUM SIAP:</strong> mesin berjalan, tetapi belum menerima gambar.</li><li><strong>AMAN:</strong> tidak ada indikasi jatuh pada frame yang diterima.</li><li><strong>WASPADA:</strong> postur terbaring terlihat, tetapi belum memenuhi seluruh kondisi alarm.</li><li><strong>VALIDASI:</strong> indikasi jatuh sedang menunggu validasi kondisi diam/gerakan.</li><li><strong>JATUH TERDETEKSI:</strong> alarm jatuh telah dipicu.</li></ul>
+</section>
+<section class="card">
+<h2>6. Riwayat dan kontrol</h2>
+<ul><li><strong>Benar / Alarm salah:</strong> beri label hasil alarm untuk evaluasi.</li><li><strong>Sudah ditangani:</strong> tandai alarm setelah kondisi di lokasi diperiksa.</li><li><strong>Catat jatuh terlewat:</strong> masukkan jatuh nyata yang tidak terdeteksi.</li><li><strong>Unduh riwayat CSV:</strong> ekspor daftar kejadian.</li><li><strong>Hapus:</strong> menghapus kejadian dan foto buktinya secara permanen.</li><li><strong>Uji simulasi jatuh:</strong> menguji alur alarm/notifikasi, bukan menguji akurasi pengenalan jatuh nyata.</li><li><strong>Reset status:</strong> reset pelacakan saat ini; tidak menghapus riwayat.</li><li><strong>Hentikan:</strong> menghentikan mesin pemantauan akun.</li></ul>
+</section>
+<section class="card">
+<h2>7. Kalibrasi dan parameter</h2>
+<ol><li>Jalankan kamera dan mulai pemantauan.</li><li>Klik Mulai kalibrasi 30 detik.</li><li>Lakukan gerakan normal yang lazim terjadi di area tersebut. Jangan sengaja melakukan jatuh.</li><li>Jika hasil tersedia, klik Terapkan hasil.</li><li>Parameter bisa disesuaikan manual; klik Simpan parameter setelah mengubahnya.</li></ol>
+<p>Kalibrasi adalah titik awal, bukan jaminan akurasi. Uji kembali dengan aktivitas normal dan skenario aman.</p>
+</section>
+<section class="card">
+<h2>8. Keamanan dan keterbatasan</h2>
+<ul><li>Gunakan kata sandi unik dan jangan berbagi akun. Logout pada perangkat bersama.</li><li>Kredensial kamera dan Telegram dienkripsi saat disimpan. Kunci enkripsi dan backup wajib dijaga pemilik server.</li><li>Video dan foto bukti adalah data sensitif; batasi akses hanya untuk petugas berwenang.</li><li>Sistem bergantung pada kamera, jaringan, pencahayaan, posisi, dan bidang pandang.</li><li>Pemantau Jatuh adalah alat bantu, bukan perangkat medis atau pengganti pengawasan manusia. Tetap sediakan pemeriksaan manusia dan prosedur darurat.</li></ul>
+</section>
+</main></body></html>

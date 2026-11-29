@@ -1,0 +1,8 @@
+# Runtime produksi. Versi diuji pada Python 3.11.
+-r requirements.txt
+fastapi==0.165.0
+uvicorn==0.54.0
+scikit-learn==1.9.1
+joblib==1.6.0
+cryptography==50.0.2
+httpx==0.29.0

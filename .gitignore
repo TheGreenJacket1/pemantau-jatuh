@@ -1,0 +1,26 @@
+﻿# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Python environments and caches
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local data, databases, logs, and captures
+data/**/*.db
+data/**/*.db-*
+data/**/*.key
+data/**/*.log
+data/**/*.txt
+captures/
+*.log
+
+# Local tooling and temporary files
+.cloud-attachments/
+.freebuff/
+.vscode/
+*.bak_*

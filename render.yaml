@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: pemantau-jatuh-web
+    runtime: docker
+    plan: standard
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /readyz
+    autoDeploy: true
+    disk:
+      name: pemantau-data
+      mountPath: /var/data
+      sizeGB: 10
+    envVars:
+      - key: WEB_HOST
+        value: 0.0.0.0
+      - key: DATA_DIR
+        value: /var/data
+      - key: WEB_TOKEN
+        generateValue: true
+      - key: KUNCI_ENKRIPSI
+        sync: false
+      - key: ENABLE_LEGACY_MONITOR
+        value: "0"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: ALLOWED_HOSTS
+        value: "*.onrender.com"
+      - key: KAMERA_IZINKAN_PRIVAT
+        value: "0"
+      - key: KAMERA_IZINKAN_CGNAT
+        value: "0"
+      - key: MAKS_MESIN
+        value: "1"
+      - key: RETENSI_FOTO_HARI
+        value: "30"
+      - key: VIDEO_SOURCE
+        value: "0"
+      - key: NAMA_LOKASI
+        value: "Pemantauan Online"
