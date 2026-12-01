@@ -71,24 +71,27 @@ input:user-invalid{border-color:var(--bahaya)}
 .galat{color:var(--bahaya);font-size:.88rem;min-height:1.5em;margin:12px 0 0}
 .alt{font-size:.88rem;color:var(--redam);margin:24px 0 0;padding-top:18px;border-top:1px solid var(--garis)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-</style></head><body>
+</style>
+<link rel="stylesheet" href="/aset/ramah.css">
+<script src="/aset/ramah.js"></script>
+</head><body>
 <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
 <main id="main-content" class="masuk">
 <section class="masuk-info">
 <p class="tanda">Pemantau Jatuh</p>
-<h1>Status jatuh yang terbaca sebelum sempat ditanyakan.</h1>
-<p class="ringkas">Satu kamera memantau ruangan, satu layar menunjukkan status, alarm, dan kejadian terakhir.</p>
+<h1>Pantau keselamatan orang tercinta di rumah.</h1>
+<p class="ringkas">Kamera memantau ruangan. Jika ada yang jatuh, layar ini langsung memberi tahu Anda dengan tulisan besar dan bunyi alarm.</p>
 </section>
 <section class="masuk-form">
 <div class="panel">
 <h2 id="login-heading">Masuk dashboard</h2>
-<p class="ket">Masukkan kata sandi dashboard untuk melanjutkan.</p>
+<p class="ket">Ketik kata sandi, lalu tekan tombol Masuk.</p>
 <form id="f" aria-labelledby="login-heading">
 <div class="field">
 <label for="t">Kata sandi</label>
 <div class="sandi-wrap">
 <input id="t" name="token" type="password" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="e" required autofocus>
-<button id="toggle-t" class="sandi-toggle" type="button" aria-pressed="false" aria-label="Tampilkan kata sandi">Lihat</button>
+<button id="toggle-t" class="sandi-toggle" type="button" aria-pressed="false" aria-label="Tampilkan kata sandi">Tampilkan</button>
 </div>
 </div>
 <button id="b" class="utama" type="submit">Masuk</button>

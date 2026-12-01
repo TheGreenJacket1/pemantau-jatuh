@@ -96,7 +96,9 @@ def test_portal_akun_tersedia(klien):
 
 
 def test_dashboard_monitor_memerlukan_sesi_pengguna(klien):
-    assert klien.get("/pantau").status_code == 401
+    belum = klien.get("/pantau", follow_redirects=False)      # halaman HTML: dialihkan ke halaman masuk, bukan JSON 401
+    assert belum.status_code == 303 and belum.headers["location"] == "/akun"
+    assert klien.get("/api/monitor/status").status_code == 401   # API tetap menolak tanpa sesi
     assert daftar(klien, "akun_pantau", "pantau@example.test").status_code == 200
     r = klien.get("/pantau")
     assert r.status_code == 200

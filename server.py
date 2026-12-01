@@ -206,15 +206,20 @@ def buat_app(mesin=None, db=None, token: str = "", bot=None, pengawas=None, fold
     def aset_skrip(nama: str):
         import re as _re
         from fastapi.responses import Response as _Response
-        if not _re.fullmatch(r"[a-z0-9_-]{1,40}\.js", nama):
+        if not _re.fullmatch(r"[a-z0-9_-]{1,40}\.(js|css)", nama):
             raise HTTPException(404, "Tidak ditemukan")
         berkas = WEB_DIR / "aset" / nama
         if not berkas.is_file():
             raise HTTPException(404, "Tidak ditemukan")
-        return _Response(berkas.read_bytes(), media_type="application/javascript; charset=utf-8",
+        tipe = "text/css; charset=utf-8" if nama.endswith(".css") else "application/javascript; charset=utf-8"
+        return _Response(berkas.read_bytes(), media_type=tipe,
                          headers={"Cache-Control": "no-cache"})
 
     # ---- halaman & sesi -----------------------------------------------
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> Response:
+        return Response(status_code=204, headers={"Cache-Control": "public, max-age=86400"})
+
     @app.get("/", response_class=HTMLResponse)
     def halaman(request: Request):
         if not bool(getattr(config, "ENABLE_LEGACY_MONITOR", True)):

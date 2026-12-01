@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional
 
 import anyio
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 import config
@@ -280,7 +280,12 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
         return (Path(__file__).resolve().parent / "web" / "panduan.html").read_text(encoding="utf-8")
 
     @app.get("/pantau", response_class=HTMLResponse)
-    def halaman_pantau(_u=Depends(user)):
+    def halaman_pantau(request: Request):
+        # Halaman untuk manusia: bila sesi habis, arahkan ke halaman masuk, bukan menampilkan JSON galat mentah.
+        try:
+            user(request)
+        except HTTPException:
+            return RedirectResponse("/akun", status_code=303)
         return (Path(__file__).resolve().parent / "web" / "pantau.html").read_text(encoding="utf-8")
 
     @app.get("/api/monitor/status")

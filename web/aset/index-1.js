@@ -1,6 +1,7 @@
 const $=s=>document.querySelector(s);
 function h(t,p,...k){const e=document.createElement(t);for(const [a,v] of Object.entries(p||{})){if(a==='on')for(const [n,f] of Object.entries(v))e.addEventListener(n,f);else if(a==='class')e.className=v;else if(v!==null&&v!==undefined&&v!==false)e.setAttribute(a,v===true?'':v)}for(const c of k.flat())if(c!=null)e.append(c);return e}
-function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)}
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',9000)}
+$('#toast').addEventListener('click',()=>{clearTimeout(toast.t);$('#toast').style.display='none'});
 function konfirmasi(judul,isi){
   const d=$('#konfirmasi');
   if(!d||typeof d.showModal!=='function')return Promise.resolve(window.confirm(isi));
@@ -141,6 +142,6 @@ async function muatKalibrasi(){
 async function muatStat(){
   const s=await api('/api/statistik'),w=$('#stat');w.replaceChildren();
   const pct=v=>v==null?'belum ada data':Math.round(v*100)+'%';
-  for(const [l,v] of [['Alarm jatuh',s.alarm],['Dinilai benar',s.benar],['Alarm salah',s.salah],['Belum dinilai',s.belum_dinilai],['Hampir alarm',s.dibatalkan],['Jatuh terlewat (manual)',s.terlewat],['Presisi alarm',pct(s.presisi)],['Recall (batas atas)',pct(s.recall_batas_atas)]])
+  for(const [l,v] of [['Alarm jatuh',s.alarm],['Dinilai benar',s.benar],['Alarm salah',s.salah],['Belum dinilai',s.belum_dinilai],['Hampir alarm',s.dibatalkan],['Jatuh terlewat (manual)',s.terlewat],['Ketepatan alarm',pct(s.presisi)],['Jatuh yang berhasil terdeteksi (batas atas)',pct(s.recall_batas_atas)]])
     w.append(h('div',null,h('b',null,String(v)),l));
   $('#stat-cat').textContent=s.catatan+(s.siap_latih_verifier?' Data sudah cukup untuk melatih verifier.':' Data belum cukup untuk melatih verifier (butuh minimal 15 contoh benar dan 15 contoh salah/hampir alarm).')}

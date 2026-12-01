@@ -112,7 +112,10 @@ dialog .baris{justify-content:flex-end}
   .tapak-aksi{gap:8px 16px}
   .merek-lokasi{max-width:60vw}
 }
-</style></head><body>
+</style>
+<link rel="stylesheet" href="/aset/ramah.css">
+<script src="/aset/ramah.js"></script>
+</head><body>
 <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
 <header class="tapak">
 <div class="tapak-isi">
@@ -135,9 +138,10 @@ dialog .baris{justify-content:flex-end}
 <div class="field" id="email-wrap" hidden><label for="email">Email</label><input id="email" name="email" type="email" maxlength="254" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
 <div class="field">
 <label for="password">Kata sandi</label>
+<span class="petunjuk" id="pw-h">Ketik kata sandi akun Anda.</span>
 <div class="sandi-wrap">
-<input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" required>
-<button id="toggle-pass" class="sandi-toggle" type="button" aria-pressed="false" aria-label="Tampilkan kata sandi">Lihat</button>
+<input id="password" aria-describedby="pw-h" name="password" type="password" minlength="12" maxlength="128" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" required>
+<button id="toggle-pass" class="sandi-toggle" type="button" aria-pressed="false" aria-label="Tampilkan kata sandi">Tampilkan</button>
 </div>
 </div>
 <div class="baris"><button id="auth-submit" class="utama" type="submit">Masuk</button><button id="toggle-auth" type="button">Buat akun</button></div>
@@ -153,13 +157,22 @@ dialog .baris{justify-content:flex-end}
 </div>
 
 <div class="kartu">
+<h2>Mulai cepat</h2>
+<ol class="langkah-cepat">
+<li><strong>Isi alamat kamera</strong> di bawah, tekan Simpan kamera, lalu Uji koneksi.</li>
+<li><strong>Telegram (boleh dilewati):</strong> isi bila ingin menerima pesan di HP saat ada yang jatuh.</li>
+<li>Buka halaman <a href="/pantau">Pemantauan</a> dan tekan Mulai pemantauan.</li>
+</ol>
+</div>
+
+<div class="kartu">
 <h2 id="camera-heading">Kamera IP Webcam</h2>
 <p>Pastikan aplikasi IP Webcam aktif dan HP serta server berada di jaringan yang dapat saling menjangkau. Contoh alamat: http://192.168.1.10:8080</p>
 <form id="camera-form" aria-labelledby="camera-heading">
-<div class="field"><label for="camera-url">Alamat kamera</label><input id="camera-url" name="camera_url" type="text" inputmode="url" placeholder="http://192.168.1.10:8080" maxlength="300" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
+<div class="field"><label for="camera-url">Alamat kamera</label><span class="petunjuk" id="camera-url-h">Alamat yang tampil di aplikasi IP Webcam pada HP, misalnya http://192.168.1.10:8080</span><input id="camera-url" aria-describedby="camera-url-h" name="camera_url" type="text" inputmode="url" placeholder="http://192.168.1.10:8080" maxlength="300" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
 <div class="dua">
-<div class="field"><label for="camera-user">Username kamera (jika ada)</label><input id="camera-user" name="camera_user" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128" placeholder="Kosongkan bila tidak pakai login"></div>
-<div class="field"><label for="camera-pass">Password kamera (jika ada)</label><input id="camera-pass" name="camera_pass" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="Kosongkan untuk mempertahankan password tersimpan"></div>
+<div class="field"><label for="camera-user">Username kamera (jika ada)</label><span class="petunjuk" id="camera-user-h">Kosongkan bila kamera tidak memakai login.</span><input id="camera-user" aria-describedby="camera-user-h" name="camera_user" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128"></div>
+<div class="field"><label for="camera-pass">Password kamera (jika ada)</label><span class="petunjuk" id="camera-pass-h">Kosongkan bila kamera tidak memakai login, atau bila ingin tetap memakai password yang sudah tersimpan.</span><input id="camera-pass" aria-describedby="camera-pass-h" name="camera_pass" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="256"></div>
 </div>
 <label class="sakelar" id="camera-clear-wrap" hidden><input type="checkbox" id="camera-clear-pass"> Hapus password kamera tersimpan</label>
 <div class="baris" style="margin-top:12px">
@@ -176,8 +189,8 @@ dialog .baris{justify-content:flex-end}
 <h2 id="telegram-heading">Notifikasi Telegram</h2>
 <p>Buat bot melalui @BotFather, lalu masukkan token dan Chat ID tujuan. Token tidak pernah ditampilkan kembali setelah disimpan.</p>
 <form id="telegram-form" aria-labelledby="telegram-heading">
-<div class="field"><label for="telegram-token">Bot Token</label><input id="telegram-token" name="telegram_token" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128" placeholder="Kosongkan untuk mempertahankan token tersimpan"></div>
-<div class="field"><label for="telegram-chat">Chat ID</label><input id="telegram-chat" name="telegram_chat" inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128" placeholder="Contoh: 123456789"></div>
+<div class="field"><label for="telegram-token">Bot Token</label><span class="petunjuk" id="telegram-token-h">Kode panjang dari @BotFather. Kosongkan bila ingin tetap memakai token yang sudah tersimpan.</span><input id="telegram-token" aria-describedby="telegram-token-h" name="telegram_token" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128"></div>
+<div class="field"><label for="telegram-chat">Chat ID</label><span class="petunjuk" id="telegram-chat-h">Nomor tujuan pesan, hanya angka. Contoh: 123456789</span><input id="telegram-chat" aria-describedby="telegram-chat-h" name="telegram_chat" inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128"></div>
 <div class="baris">
 <button id="telegram-save" class="utama" type="submit">Simpan Telegram</button>
 <button id="telegram-test" type="button">Uji notifikasi</button>
@@ -189,7 +202,7 @@ dialog .baris{justify-content:flex-end}
 
 <div class="kartu">
 <h2>Status integrasi</h2>
-<p>Setiap akun memiliki mesin deteksi, sumber kamera, riwayat kejadian, folder foto, dan konfigurasi Telegram yang terpisah. Jumlah mesin yang dapat aktif bersamaan dibatasi oleh administrator server (MAKS_MESIN). Pastikan kamera benar-benar terhubung sebelum mengandalkan pemantauan.</p>
+<p>Setiap akun memiliki mesin deteksi, sumber kamera, riwayat kejadian, folder foto, dan konfigurasi Telegram yang terpisah. Jumlah akun yang dapat memantau bersamaan dibatasi oleh pengelola server. Pastikan kamera benar-benar terhubung sebelum mengandalkan pemantauan.</p>
 </div>
 </section>
 </main>
