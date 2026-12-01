@@ -5,7 +5,6 @@ async function api(url,opt={}){const r=await fetch(url,{credentials:'same-origin
 function tunggu(btn,v){btn.disabled=v}
 function tanya(judul,isi,tombolYa='Hapus'){
   const dlg=$('#konfirmasi');
-  if(typeof dlg.showModal!=='function')return Promise.resolve(window.confirm(isi));
   $('#konf-judul').textContent=judul;$('#konf-isi').textContent=isi;$('#konf-ya').textContent=tombolYa;
   dlg.returnValue='';dlg.showModal();
   return new Promise(res=>dlg.addEventListener('close',()=>{const v=dlg.returnValue==='ya';dlg.returnValue='';res(v)},{once:true}));
@@ -15,27 +14,10 @@ $('#toggle-pass').onclick=()=>{
   inp.type=tampil?'text':'password';
   btn.setAttribute('aria-pressed',String(tampil));
   btn.setAttribute('aria-label',tampil?'Sembunyikan kata sandi':'Tampilkan kata sandi');
-  btn.textContent=tampil?'Sembunyikan':'Tampilkan';
+  btn.textContent=tampil?'Tutup':'Lihat';
 };
-function setMode(v){mode=v;$('#auth-title').textContent=v==='login'?'Masuk akun':'Buat akun';$('#auth-desc').textContent=v==='login'?'Gunakan akun pribadi untuk mengelola konfigurasi perangkat.':'Daftarkan akun baru. Kata sandi minimal 12 karakter.';$('#email-wrap').hidden=v==='login';$('#pw-h').textContent=v==='login'?'Ketik kata sandi akun Anda.':'Minimal 12 karakter. Kalimat yang mudah Anda ingat lebih aman daripada satu kata pendek.';$('#email').required=v==='register';$('#password').autocomplete=v==='login'?'current-password':'new-password';$('#password').minLength=v==='login'?1:12;$('#auth-submit').textContent=v==='login'?'Masuk':'Daftar';$('#toggle-auth').textContent=v==='login'?'Buat akun':'Sudah punya akun? Masuk';pesan($('#auth-msg'),'');}
-async function muat(){
-  let u;
-  try{u=await api('/api/akun/saya',{headers:{}})}
-  catch{$('#auth').hidden=false;$('#settings').hidden=true;$('#logout').hidden=true;return}
-  $('#auth').hidden=true;$('#settings').hidden=false;$('#logout').hidden=false;
-  const w=$('#welcome');w.textContent='Akun: '+u.username+' ('+u.email+')';w.setAttribute('tabindex','-1');
-  try{
-    const c=await api('/api/akun/konfigurasi',{headers:{}});
-    $('#camera-url').value=c.kamera_url||'';$('#camera-user').value=c.kamera_username||'';$('#camera-pass').value='';
-    $('#camera-clear-pass').checked=false;$('#camera-clear-wrap').hidden=!c.kamera_password_tersimpan;
-    pesan($('#camera-msg'),c.kamera_url?'Alamat kamera tersimpan. Password '+(c.kamera_password_tersimpan?'tersimpan':'belum diatur')+'.':'Belum ada konfigurasi kamera.');
-    $('#telegram-token').value='';$('#telegram-chat').value=c.telegram_chat_id||'';
-    pesan($('#telegram-msg'),c.telegram_token_tersimpan?'Token tersimpan terenkripsi. Chat ID: '+(c.telegram_chat_id||'—')+'.':'Belum ada konfigurasi Telegram.');
-  }catch(e){
-    const m='Gagal memuat konfigurasi: '+e.message+' Muat ulang halaman ini.';
-    pesan($('#camera-msg'),m,'error');pesan($('#telegram-msg'),m,'error');
-  }
-}
+function setMode(v){mode=v;$('#auth-title').textContent=v==='login'?'Masuk akun':'Buat akun';$('#auth-desc').textContent=v==='login'?'Gunakan akun pribadi untuk mengelola konfigurasi perangkat.':'Daftarkan akun baru. Kata sandi minimal 12 karakter.';$('#email-wrap').hidden=v==='login';$('#email').required=v==='register';$('#password').autocomplete=v==='login'?'current-password':'new-password';$('#password').minLength=v==='login'?1:12;$('#auth-submit').textContent=v==='login'?'Masuk':'Daftar';$('#toggle-auth').textContent=v==='login'?'Buat akun':'Sudah punya akun? Masuk';pesan($('#auth-msg'),'');}
+async function muat(){try{const u=await api('/api/akun/saya',{headers:{}});$('#auth').hidden=true;$('#settings').hidden=false;$('#logout').hidden=false;$('#welcome').textContent='Akun: '+u.username+' ('+u.email+')';const c=await api('/api/akun/konfigurasi',{headers:{}});$('#camera-url').value=c.kamera_url||'';$('#camera-user').value=c.kamera_username||'';$('#camera-pass').value='';$('#camera-clear-pass').checked=false;$('#camera-clear-wrap').hidden=!c.kamera_password_tersimpan;pesan($('#camera-msg'),c.kamera_url?'Alamat kamera tersimpan. Password '+(c.kamera_password_tersimpan?'tersimpan':'belum diatur')+'.':'Belum ada konfigurasi kamera.');$('#telegram-token').value='';$('#telegram-chat').value=c.telegram_chat_id||'';pesan($('#telegram-msg'),c.telegram_token_tersimpan?'Token tersimpan terenkripsi. Chat ID: '+(c.telegram_chat_id||'—')+'.':'Belum ada konfigurasi Telegram.');}catch{$('#auth').hidden=false;$('#settings').hidden=true;$('#logout').hidden=true;}}
 $('#toggle-auth').onclick=()=>setMode(mode==='login'?'register':'login');
 $('#auth-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;tunggu($('#auth-submit'),true);try{const d={username:$('#username').value,password:$('#password').value};let url='/api/akun/masuk';if(mode==='register'){d.email=$('#email').value;url='/api/akun/daftar'}await api(url,{method:'POST',body:JSON.stringify(d)});await muat()}catch(x){pesan($('#auth-msg'),x.message,'error')}finally{busy=false;tunggu($('#auth-submit'),false)}};
 $('#logout').onclick=async()=>{try{await api('/api/akun/keluar',{method:'POST'});location.reload()}catch(e){pesan($('#auth-msg'),e.message,'error')}};

@@ -7,6 +7,8 @@ import pytest
 from conftest import H
 
 WEB = Path(__file__).resolve().parent.parent / "web"
+WEB_RAMAH = Path(__file__).resolve().parent.parent / "web_ramah"
+SEMUA_HTML = sorted(list(WEB.glob("*.html")) + list(WEB_RAMAH.glob("*.html")))
 
 
 def _direktif(csp: str, nama: str) -> str:
@@ -25,23 +27,24 @@ def test_csp_script_tanpa_unsafe_inline(klien):
     assert _direktif(csp, "script-src-attr") == "script-src-attr 'none'"
 
 
-@pytest.mark.parametrize("berkas", sorted(p.name for p in WEB.glob("*.html")))
+@pytest.mark.parametrize("berkas", SEMUA_HTML, ids=lambda p: f"{p.parent.name}/{p.name}")
 def test_html_tanpa_skrip_atau_handler_inline(berkas):
-    teks = (WEB / berkas).read_text(encoding="utf-8")
+    teks = berkas.read_text(encoding="utf-8")
     assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", teks, re.I), "skrip inline masih ada"
     assert not re.search(r"<[a-z][^>]*\son[a-z]+\s*=", teks, re.I), "atribut handler inline masih ada"
 
 
 def test_semua_aset_yang_dirujuk_html_disajikan(klien):
-    rujukan = set()
-    for html in WEB.glob("*.html"):
-        rujukan |= set(re.findall(r'<script[^>]+src="(/aset/[^"]+)"', html.read_text(encoding="utf-8")))
-    assert rujukan, "tidak ada rujukan aset"
-    for url in sorted(rujukan):
-        r = klien.get(url)
-        assert r.status_code == 200, url
-        assert r.headers["content-type"].startswith("application/javascript"), url
-        assert len(r.content) > 0, url
+    jumlah = 0
+    for html in SEMUA_HTML:
+        klien.cookies.set("tampilan", "ramah" if html.parent == WEB_RAMAH else "klasik")
+        for url in sorted(set(re.findall(r'<script[^>]+src="(/aset/[^"]+)"', html.read_text(encoding="utf-8")))):
+            r = klien.get(url)
+            assert r.status_code == 200, (html.parent.name, url)
+            assert r.headers["content-type"].startswith("application/javascript"), url
+            assert len(r.content) > 0, url
+            jumlah += 1
+    assert jumlah, "tidak ada rujukan aset"
 
 
 @pytest.mark.parametrize("nama", [

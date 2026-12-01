@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masuk | Pemantau Jatuh</title>
+<style>
+/* Pemantau Jatuh | sistem antarmuka editorial
+   Kertas tulang, tinta hampir hitam, satu aksen biru sinyal.
+   Merah dipakai hanya untuk satu arti: jatuh terdeteksi.
+   Serif besar untuk judul, sans bersih untuk kontrol. */
+:root{
+  color-scheme:light;
+  --kertas:#F5F4EF;--permukaan:#FFFFFF;--tinta:#121410;--redam:#5B5F57;
+  --garis:#DCDAD1;--garis-tegas:#767670;
+  --aksen:#1C3FAA;--aksen-gelap:#16308A;--aksen-lembut:#E9EDF9;
+  --aman:#1E6243;--waspada:#845200;--bahaya:#B3141B;--bahaya-lembut:#FBEDEB;
+  --radius:4px;--lebar:1180px;--jarak:clamp(18px,4vw,40px);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--kertas);color:var(--tinta);font:16px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.02em;line-height:1.14;margin:0}
+h1{font-size:clamp(2rem,5.2vw,3rem)}
+h2{font-size:clamp(1.3rem,2.3vw,1.6rem);line-height:1.24}
+p{margin:0 0 1em}p:last-child{margin-bottom:0}
+a{color:var(--aksen);text-decoration-thickness:1px;text-underline-offset:3px;transition:color 220ms var(--ease)}
+a:hover{color:var(--tinta)}
+img{max-width:100%}
+:focus-visible{outline:3px solid var(--tinta);outline-offset:3px;border-radius:2px}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--tinta);color:#fff;padding:10px 16px;z-index:100;text-decoration:none;font-weight:600}
+.skip-link:focus{left:12px;top:12px}
+button,.tombol,.link{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:48px;padding:10px 16px;font:600 .93rem/1.2 var(--sans);
+  color:var(--tinta);background:var(--permukaan);
+  border:1px solid var(--garis-tegas);border-radius:var(--radius);
+  cursor:pointer;text-decoration:none;
+  transition:background-color 220ms var(--ease),border-color 220ms var(--ease),color 220ms var(--ease),transform 160ms var(--ease)}
+button:hover:not(:disabled),.tombol:hover,.link:hover{background:var(--tinta);border-color:var(--tinta);color:var(--permukaan)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.utama,.primary{background:var(--aksen);border-color:var(--aksen);color:#fff}
+.utama:hover:not(:disabled),.primary:hover{background:var(--aksen-gelap);border-color:var(--aksen-gelap);color:#fff}
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;font:inherit;font-size:max(1rem,1em);color:var(--tinta);
+  background:var(--permukaan);border:1px solid var(--garis-tegas);border-radius:var(--radius);
+  transition:border-color 200ms var(--ease),box-shadow 200ms var(--ease)}
+input:focus,select:focus,textarea:focus{border-color:var(--aksen);outline:0;box-shadow:0 0 0 3px var(--aksen-lembut)}
+input:user-invalid{border-color:var(--bahaya)}
+.catatan,.muted{color:var(--redam);font-size:.88rem;line-height:1.6}
+
+/* Halaman masuk */
+.masuk{min-height:100vh;display:grid;grid-template-columns:1fr}
+@media(min-width:900px){.masuk{grid-template-columns:minmax(0,1.15fr) minmax(420px,.85fr)}}
+.masuk-info{padding:clamp(28px,7vw,80px);display:flex;flex-direction:column;justify-content:center;gap:clamp(16px,3vw,26px)}
+.tanda{font-family:var(--serif);font-size:1.05rem;letter-spacing:-.01em;margin:0;display:flex;align-items:center;gap:12px}
+.tanda::before{content:"";width:26px;height:1px;background:var(--tinta);display:block}
+.masuk-info h1{font-size:clamp(2.15rem,4.6vw,3.5rem);max-width:19ch;letter-spacing:-.03em}
+.masuk-info .ringkas{color:var(--redam);max-width:44ch;margin:0;font-size:1.02rem}
+.masuk-form{background:var(--permukaan);display:flex;align-items:center;justify-content:center;padding:clamp(28px,6vw,64px)}
+@media(min-width:900px){.masuk-form{border-left:1px solid var(--garis)}}
+.panel{width:100%;max-width:380px}
+.panel h2{font-size:clamp(1.5rem,3vw,1.95rem);margin-bottom:8px}
+.panel .ket{color:var(--redam);font-size:.92rem;margin-bottom:24px}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:650;font-size:.88rem;margin-bottom:6px}
+.sandi-wrap{display:flex;gap:8px;align-items:stretch}
+.sandi-wrap input{flex:1;min-width:0}
+.sandi-toggle{flex:none;min-width:84px;padding:0 12px;font-size:.85rem}
+#b{width:100%;margin-top:4px}
+.galat{color:var(--bahaya);font-size:.88rem;min-height:1.5em;margin:12px 0 0}
+.alt{font-size:.88rem;color:var(--redam);margin:24px 0 0;padding-top:18px;border-top:1px solid var(--garis)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+<link rel="stylesheet" href="/aset/ramah.css">
+<script src="/aset/ramah.js"></script>
+</head><body>
+<a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+<main id="main-content" class="masuk">
+<section class="masuk-info">
+<p class="tanda">Pemantau Jatuh</p>
+<h1>Pantau keselamatan orang tercinta di rumah.</h1>
+<p class="ringkas">Kamera memantau ruangan. Jika ada yang jatuh, layar ini langsung memberi tahu Anda dengan tulisan besar dan bunyi alarm.</p>
+</section>
+<section class="masuk-form">
+<div class="panel">
+<h2 id="login-heading">Masuk dashboard</h2>
+<p class="ket">Ketik kata sandi, lalu tekan tombol Masuk.</p>
+<form id="f" aria-labelledby="login-heading">
+<div class="field">
+<label for="t">Kata sandi</label>
+<div class="sandi-wrap">
+<input id="t" name="token" type="password" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="e" required autofocus>
+<button id="toggle-t" class="sandi-toggle" type="button" aria-pressed="false" aria-label="Tampilkan kata sandi">Tampilkan</button>
+</div>
+</div>
+<button id="b" class="utama" type="submit">Masuk</button>
+<div id="e" class="galat" role="alert"></div>
+</form>
+<p class="alt">Punya akun pribadi? <a href="/akun">Masuk atau daftar akun</a></p>
+</div>
+</section>
+</main>
+<script src="/aset/masuk.js"></script>
+</body></html>

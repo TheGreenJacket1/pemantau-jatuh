@@ -176,10 +176,7 @@ dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
 .galat{color:var(--bahaya);font-weight:600}
 .desk{flex:1 1 100%;color:var(--redam);font-size:.82rem}
 #video-info{margin-top:10px}
-</style>
-<link rel="stylesheet" href="/aset/ramah.css">
-<script src="/aset/ramah.js"></script>
-</head><body>
+</style></head><body>
 <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
 <header class="tapak">
 <div class="tapak-isi">
@@ -199,28 +196,19 @@ dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
 <div id="status" role="status" aria-live="assertive">MEMUAT STATUS</div>
 <p id="detail">Memeriksa mesin pemantauan.</p>
 <div class="baris">
-<button id="start" class="utama" type="button">Mulai pemantauan</button>
-<button id="stop" class="bahaya" type="button">Hentikan pemantauan</button>
+<button id="start" class="utama">Mulai pemantauan</button>
+<button id="stop" class="bahaya">Hentikan</button>
+<button id="reset">Reset status</button>
+<button id="sim">Uji simulasi jatuh</button>
+<button id="missed">Catat jatuh terlewat</button>
+<button id="reload">Muat ulang riwayat</button>
 </div>
-<div class="baris alat">
-<button id="reset" type="button">Reset status (kembali ke AMAN)</button>
-</div>
-<details class="lainnya">
-<summary>Alat uji dan pencatatan</summary>
-<p class="catatan">"Uji alarm" memastikan bunyi dan notifikasi bekerja. "Catat jatuh terlewat" dipakai bila ada jatuh nyata yang tidak berbunyi.</p>
-<div class="baris">
-<button id="sim" type="button">Uji alarm (simulasi jatuh)</button>
-<button id="missed" type="button">Catat jatuh terlewat</button>
-<button id="reload" type="button">Muat ulang riwayat</button>
-</div>
-</details>
 <div class="baris alat">
 <button id="alarm-toggle" type="button" aria-pressed="false">Alarm suara: mati</button>
 <button id="notif-toggle" type="button">Aktifkan notifikasi browser</button>
 <label class="cek"><input type="checkbox" id="skeleton" disabled> Tampilkan kerangka tubuh di video</label>
 </div>
 <p id="alarm-info" class="catatan" role="status"></p>
-<p class="awas"><strong>Jika alarm berbunyi:</strong> segera periksa orangnya, jangan menunggu. Sistem ini hanya alat bantu dan bisa saja keliru atau terlewat.</p>
 <p id="notice" role="status" aria-live="polite"></p>
 </section>
 
@@ -237,7 +225,7 @@ dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
 <h2>Ringkasan</h2>
 <ul class="rincian">
 <li id="camera">Kamera: belum terhubung</li>
-<li id="fps">Kecepatan gambar: 0 per detik</li>
+<li id="fps">FPS: 0</li>
 <li id="telegram">Telegram: belum dikonfigurasi</li>
 <li id="system">Status: berhenti</li>
 </ul>
@@ -253,8 +241,8 @@ dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
 <a class="taut" href="/api/monitor/ekspor.csv">Unduh riwayat CSV</a>
 </div>
 <div class="baris filter">
-<label>Tampilkan <select id="f-jenis"><option value="">Semua kejadian</option><option value="jatuh">Alarm jatuh</option><option value="dibatalkan">Hampir alarm (dibatalkan)</option><option value="simulasi">Uji simulasi</option><option value="terlewat">Jatuh terlewat</option></select></label>
-<label>Penilaian <select id="f-label"><option value="">Semua</option><option value="benar">Benar</option><option value="salah">Alarm salah</option></select></label>
+<label>Jenis <select id="f-jenis"><option value="">Semua</option><option value="jatuh">Jatuh</option><option value="dibatalkan">Dibatalkan</option><option value="simulasi">Simulasi</option><option value="terlewat">Terlewat</option></select></label>
+<label>Label <select id="f-label"><option value="">Semua</option><option value="benar">Benar</option><option value="salah">Alarm salah</option></select></label>
 </div>
 <div id="events" class="catatan" aria-live="polite">Belum ada data.</div>
 <div class="baris paging"><button id="prev" type="button" disabled>Sebelumnya</button><span id="hal" class="catatan" aria-live="polite">Halaman 1</span><button id="next" type="button" disabled>Berikutnya</button></div>
@@ -265,11 +253,8 @@ dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
 <div id="stat">Memuat statistik…</div>
 </section>
 
-<details class="lanjutan kartu">
-<summary>Pengaturan lanjutan (untuk teknisi atau pendamping)</summary>
-<p class="catatan">Bagian ini tidak perlu dibuka untuk pemakaian sehari-hari.</p>
 <section class="kartu">
-<h2>Penyesuaian otomatis (kalibrasi)</h2>
+<h2>Kalibrasi</h2>
 <p class="catatan">Rekam gerakan normal untuk mendapatkan usulan parameter khusus lingkungan kamera ini.</p>
 <p id="cal-info" aria-live="polite">Kalibrasi belum berjalan.</p>
 <div id="cal-hasil"></div>
@@ -281,12 +266,11 @@ dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
 </section>
 
 <section class="kartu">
-<h2>Kepekaan deteksi (parameter)</h2>
+<h2>Parameter deteksi</h2>
 <p class="catatan">Pengaturan ini hanya berlaku untuk akun ini. Perubahan diterapkan pada mesin yang sedang berjalan.</p>
 <div id="params">Memuat parameter…</div>
 <div class="baris" style="margin-top:20px"><button id="saveparams" class="utama" style="margin-top:0">Simpan parameter</button><button id="resetparams" type="button">Kembalikan ke bawaan</button></div>
 </section>
-</details>
 </main>
 <dialog id="konfirmasi" aria-labelledby="konf-judul">
 <h2 id="konf-judul">Konfirmasi</h2>

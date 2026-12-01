@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 import config
+import tampilan
 from kripto import muat_kripto
 import keamanan_url
 
@@ -268,12 +269,9 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
             raise HTTPException(401, "Sesi berakhir. Silakan masuk kembali.")
         return user
 
-    def halaman_akun():
-        return (Path(__file__).resolve().parent / "web" / "akun.html").read_text(encoding="utf-8")
-
     @app.get("/akun", response_class=HTMLResponse)
-    def akun_page():
-        return halaman_akun()
+    def akun_page(request: Request):
+        return tampilan.baca_html(request, "akun.html")
 
     @app.post("/api/akun/daftar")
     def daftar(data: DaftarIn, request: Request, response: Response):

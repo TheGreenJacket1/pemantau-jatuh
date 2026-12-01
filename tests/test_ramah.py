@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-WEB = Path(__file__).resolve().parent.parent / "web"
+WEB = Path(__file__).resolve().parent.parent / "web_ramah"
 CSS = (WEB / "aset" / "ramah.css").read_text(encoding="utf-8")
 
 
@@ -42,6 +42,7 @@ def test_halaman_memuat_lapisan_ramah(berkas):
 
 
 def test_css_ramah_disajikan_dengan_tipe_benar(klien):
+    klien.cookies.set("tampilan", "ramah")
     r = klien.get("/aset/ramah.css")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/css")
@@ -51,6 +52,7 @@ def test_css_ramah_disajikan_dengan_tipe_benar(klien):
 
 @pytest.mark.parametrize("nama", ["tidak-ada.css", "..%2Framah.css", "RAMAH.css", "ramah.css%00.js", "ramah.scss"])
 def test_rute_aset_css_menolak_nama_asing(klien, nama):
+    klien.cookies.set("tampilan", "ramah")
     assert klien.get("/aset/" + nama).status_code == 404
 
 

@@ -1,0 +1,8 @@
+/* tampilan.css | saklar pilihan tampilan (dipakai kedua tampilan). Tanpa warna tetap: ikut teks halaman. */
+.pilih-tampilan{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;
+  margin:32px auto 24px;padding:12px 16px;max-width:960px;font-size:1rem;line-height:1.5;
+  border-top:1px solid currentColor;opacity:.95}
+.pilih-tampilan .pt-judul{font-weight:700}
+.pilih-tampilan .pt-aktif{font-weight:700}
+.pilih-tampilan .pt-tautan{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;
+  text-decoration:underline;text-underline-offset:3px}

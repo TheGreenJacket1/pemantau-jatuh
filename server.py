@@ -29,6 +29,7 @@ import config
 import fitur
 import pengaturan
 import multiuser
+import tampilan
 
 log = logging.getLogger("web")
 
@@ -199,21 +200,18 @@ def buat_app(mesin=None, db=None, token: str = "", bot=None, pengawas=None, fold
     def ip_klien(request: Request) -> str:
         return request.client.host if request.client else "?"
 
-    def baca_html(nama: str) -> str:
-        return (WEB_DIR / nama).read_text(encoding="utf-8")
-
     @app.get("/aset/{nama}")
-    def aset_skrip(nama: str):
+    def aset_skrip(nama: str, request: Request):
         import re as _re
         from fastapi.responses import Response as _Response
         if not _re.fullmatch(r"[a-z0-9_-]{1,40}\.(js|css)", nama):
             raise HTTPException(404, "Tidak ditemukan")
-        berkas = WEB_DIR / "aset" / nama
-        if not berkas.is_file():
+        berkas = tampilan.cari_aset(request, nama)
+        if berkas is None:
             raise HTTPException(404, "Tidak ditemukan")
         tipe = "text/css; charset=utf-8" if nama.endswith(".css") else "application/javascript; charset=utf-8"
         return _Response(berkas.read_bytes(), media_type=tipe,
-                         headers={"Cache-Control": "no-cache"})
+                         headers={"Cache-Control": "no-cache", "Vary": "Cookie"})
 
     # ---- halaman & sesi -----------------------------------------------
     @app.get("/favicon.ico", include_in_schema=False)
@@ -224,7 +222,7 @@ def buat_app(mesin=None, db=None, token: str = "", bot=None, pengawas=None, fold
     def halaman(request: Request):
         if not bool(getattr(config, "ENABLE_LEGACY_MONITOR", True)):
             return RedirectResponse("/akun", status_code=307)
-        return baca_html("index.html" if sesi.valid(request.cookies.get(COOKIE)) else "masuk.html")
+        return tampilan.baca_html(request, "index.html" if sesi.valid(request.cookies.get(COOKIE)) else "masuk.html")
 
     @app.post("/api/masuk", dependencies=[Depends(wajib_legacy)])
     def masuk(data: MasukIn, request: Request, response: Response):
@@ -440,5 +438,6 @@ def buat_app(mesin=None, db=None, token: str = "", bot=None, pengawas=None, fold
         except ValueError as g:
             raise HTTPException(422, str(g))
 
+    tampilan.pasang_rute(app)
     multiuser.pasang_rute(app)
     return app

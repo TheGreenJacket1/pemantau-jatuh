@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Akun &amp; Perangkat | Pemantau Jatuh</title>
+<style>
+/* Pemantau Jatuh | sistem antarmuka editorial
+   Kertas tulang, tinta hampir hitam, satu aksen biru sinyal.
+   Merah dipakai hanya untuk satu arti: jatuh terdeteksi.
+   Serif besar untuk judul, sans bersih untuk kontrol. */
+:root{
+  color-scheme:light;
+  --kertas:#F5F4EF;--permukaan:#FFFFFF;--tinta:#121410;--redam:#5B5F57;
+  --garis:#DCDAD1;--garis-tegas:#767670;
+  --aksen:#1C3FAA;--aksen-gelap:#16308A;--aksen-lembut:#E9EDF9;
+  --aman:#1E6243;--waspada:#845200;--bahaya:#B3141B;--bahaya-lembut:#FBEDEB;
+  --radius:4px;--lebar:1180px;--jarak:clamp(18px,4vw,40px);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--kertas);color:var(--tinta);font:16px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.02em;line-height:1.14;margin:0}
+h1{font-size:clamp(2rem,5.2vw,3rem)}
+h2{font-size:clamp(1.3rem,2.3vw,1.6rem);line-height:1.24}
+p{margin:0 0 1em}p:last-child{margin-bottom:0}
+a{color:var(--aksen);text-decoration-thickness:1px;text-underline-offset:3px;transition:color 220ms var(--ease)}
+a:hover{color:var(--tinta)}
+img{max-width:100%}
+:focus-visible{outline:3px solid var(--tinta);outline-offset:3px;border-radius:2px}
+[hidden]{display:none!important}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--tinta);color:#fff;padding:10px 16px;z-index:100;text-decoration:none;font-weight:600}
+.skip-link:focus{left:12px;top:12px}
+button,.tombol,.link{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:48px;padding:10px 16px;font:600 .93rem/1.2 var(--sans);
+  color:var(--tinta);background:var(--permukaan);
+  border:1px solid var(--garis-tegas);border-radius:var(--radius);
+  cursor:pointer;text-decoration:none;
+  transition:background-color 220ms var(--ease),border-color 220ms var(--ease),color 220ms var(--ease),transform 160ms var(--ease)}
+button:hover:not(:disabled),.tombol:hover,.link:hover{background:var(--tinta);border-color:var(--tinta);color:var(--permukaan)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.utama,.primary{background:var(--aksen);border-color:var(--aksen);color:#fff}
+.utama:hover:not(:disabled),.primary:hover{background:var(--aksen-gelap);border-color:var(--aksen-gelap);color:#fff}
+.bahaya,.danger{color:var(--bahaya);border-color:#DCB6B2}
+.bahaya:hover:not(:disabled),.danger:hover{background:var(--bahaya);border-color:var(--bahaya);color:#fff}
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;font:inherit;font-size:max(1rem,1em);color:var(--tinta);
+  background:var(--permukaan);border:1px solid var(--garis-tegas);border-radius:var(--radius);
+  transition:border-color 200ms var(--ease),box-shadow 200ms var(--ease)}
+input:focus,select:focus,textarea:focus{border-color:var(--aksen);outline:0;box-shadow:0 0 0 3px var(--aksen-lembut)}
+input:user-invalid{border-color:var(--bahaya)}
+.catatan,.muted{color:var(--redam);font-size:.88rem;line-height:1.6}
+.catatan{margin:12px 0 0}
+.kartu,.card{background:var(--permukaan);border:1px solid var(--garis);border-radius:var(--radius);
+  padding:clamp(18px,2.4vw,26px);margin-bottom:20px}
+.kartu>h2,.card>h2{font-size:clamp(1.18rem,2vw,1.4rem);margin-bottom:14px}
+.kartu>p{color:var(--redam);font-size:.92rem;margin-bottom:14px}
+.baris{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sakelar{display:inline-flex;align-items:center;gap:9px;font-size:.9rem;color:var(--redam);cursor:pointer;min-height:44px;margin-top:6px}
+.sakelar input{width:18px;height:18px;min-height:0;accent-color:var(--aksen);margin:0;padding:0}
+.tapak{background:var(--kertas);border-bottom:1px solid var(--garis)}
+.tapak-isi{max-width:var(--lebar);margin:0 auto;padding:14px var(--jarak);display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+.merek{display:flex;align-items:baseline;gap:14px;margin-right:auto;min-width:0}
+.merek-nama{font-family:var(--serif);font-size:1.32rem;letter-spacing:-.02em;white-space:nowrap}
+.merek-nama a{color:inherit;text-decoration:none}
+.merek-lokasi{font-size:.8rem;color:var(--redam);border-left:1px solid var(--garis-tegas);padding-left:14px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.merek-lokasi:empty{display:none}
+.tapak-aksi{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.taut{font-size:.9rem;font-weight:600;color:var(--tinta);text-decoration:none;
+  border-bottom:1px solid transparent;padding-bottom:2px;transition:border-color 220ms var(--ease)}
+.taut:hover{border-bottom-color:var(--tinta);color:var(--tinta)}
+.taut[aria-current=page]{border-bottom-color:var(--aksen)}
+main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--jarak) 72px}
+main.sempit{max-width:940px}
+
+/* Portal akun */
+.auth{max-width:520px;margin:clamp(20px,6vh,64px) auto}
+.auth .kartu{padding:clamp(22px,4vw,34px)}
+#auth-title{font-size:clamp(1.7rem,3.4vw,2.2rem)}
+#auth-desc{margin:8px 0 24px;font-size:.92rem}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:650;font-size:.88rem;margin-bottom:6px}
+.sandi-wrap{display:flex;gap:8px;align-items:stretch}
+.sandi-wrap input{flex:1;min-width:0}
+.sandi-toggle{flex:none;min-width:78px;padding:0 12px;font-size:.85rem}
+.dua{display:grid;grid-template-columns:1fr;gap:0 18px}
+@media(min-width:640px){.dua{grid-template-columns:1fr 1fr}}
+.notice{margin-top:16px;padding:12px 14px;font-size:.88rem;border:1px solid var(--garis);
+  border-radius:var(--radius);background:#F7F6F0;color:var(--redam);min-height:46px;
+  display:flex;align-items:center;line-height:1.5}
+.notice:empty{display:none}
+.notice.ok{background:#EEF5EF;border-color:#C6DCCB;color:#1E5B3D}
+.notice.error{background:var(--bahaya-lembut);border-color:#E3B9B5;color:var(--bahaya)}
+.kepala-halaman{padding-bottom:clamp(18px,3vw,28px);margin-bottom:clamp(20px,3vw,30px);border-bottom:1px solid var(--garis)}
+.kepala-halaman h1{font-size:clamp(1.8rem,4.4vw,2.6rem)}
+.kepala-halaman p{color:var(--redam);max-width:62ch;margin:12px 0 0}
+
+/* Dialog konfirmasi */
+dialog{border:1px solid var(--garis-tegas);border-radius:var(--radius);padding:24px;max-width:440px;width:calc(100% - 32px);
+  background:var(--permukaan);color:var(--tinta);box-shadow:0 18px 40px rgba(0,0,0,.18)}
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{background:rgba(18,20,16,.45);overflow:hidden;overscroll-behavior:contain}
+dialog h2{font-size:1.3rem;margin-bottom:8px}
+dialog p{color:var(--redam);font-size:.94rem;margin-bottom:18px}
+dialog .baris{justify-content:flex-end}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media(max-width:640px){
+  .tapak-isi{align-items:flex-start}
+  .tapak-aksi{gap:8px 16px}
+  .merek-lokasi{max-width:60vw}
+}
+</style>
+<link rel="stylesheet" href="/aset/ramah.css">
+<script src="/aset/ramah.js"></script>
+</head><body>
+<a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+<header class="tapak">
+<div class="tapak-isi">
+<div class="merek"><span class="merek-nama"><a href="/pantau">Pemantau Jatuh</a></span><span class="merek-lokasi">Akun dan perangkat</span></div>
+<nav class="tapak-aksi" aria-label="Navigasi akun">
+<a class="taut" href="/pantau">Dashboard pemantauan</a>
+<a class="taut" href="/akun" aria-current="page">Akun &amp; perangkat</a>
+<a class="taut" href="/panduan">Panduan pengguna</a>
+<button id="logout" type="button" class="bahaya" hidden>Keluar akun</button>
+</nav>
+</div>
+</header>
+<main id="main-content" class="sempit">
+<section id="auth" class="auth">
+<div class="kartu">
+<h1 id="auth-title">Masuk akun</h1>
+<p id="auth-desc" class="catatan">Gunakan akun pribadi untuk mengelola konfigurasi perangkat.</p>
+<form id="auth-form" aria-labelledby="auth-title">
+<div class="field"><label for="username">Username</label><input id="username" name="username" minlength="3" maxlength="32" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" required></div>
+<div class="field" id="email-wrap" hidden><label for="email">Email</label><input id="email" name="email" type="email" maxlength="254" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
+<div class="field">
+<label for="password">Kata sandi</label>
+<span class="petunjuk" id="pw-h">Ketik kata sandi akun Anda.</span>
+<div class="sandi-wrap">
+<input id="password" aria-describedby="pw-h" name="password" type="password" minlength="12" maxlength="128" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" required>
+<button id="toggle-pass" class="sandi-toggle" type="button" aria-pressed="false" aria-label="Tampilkan kata sandi">Tampilkan</button>
+</div>
+</div>
+<div class="baris"><button id="auth-submit" class="utama" type="submit">Masuk</button><button id="toggle-auth" type="button">Buat akun</button></div>
+</form>
+<div id="auth-msg" class="notice" role="status" aria-live="polite"></div>
+</div>
+</section>
+
+<section id="settings" hidden>
+<div class="kepala-halaman">
+<h1 id="welcome">Konfigurasi akun</h1>
+<p>Konfigurasi di bawah ini disimpan terpisah untuk setiap akun. Kredensial kamera dan Telegram dienkripsi saat disimpan.</p>
+</div>
+
+<div class="kartu">
+<h2>Mulai cepat</h2>
+<ol class="langkah-cepat">
+<li><strong>Isi alamat kamera</strong> di bawah, tekan Simpan kamera, lalu Uji koneksi.</li>
+<li><strong>Telegram (boleh dilewati):</strong> isi bila ingin menerima pesan di HP saat ada yang jatuh.</li>
+<li>Buka halaman <a href="/pantau">Pemantauan</a> dan tekan Mulai pemantauan.</li>
+</ol>
+</div>
+
+<div class="kartu">
+<h2 id="camera-heading">Kamera IP Webcam</h2>
+<p>Pastikan aplikasi IP Webcam aktif dan HP serta server berada di jaringan yang dapat saling menjangkau. Contoh alamat: http://192.168.1.10:8080</p>
+<form id="camera-form" aria-labelledby="camera-heading">
+<div class="field"><label for="camera-url">Alamat kamera</label><span class="petunjuk" id="camera-url-h">Alamat yang tampil di aplikasi IP Webcam pada HP, misalnya http://192.168.1.10:8080</span><input id="camera-url" aria-describedby="camera-url-h" name="camera_url" type="text" inputmode="url" placeholder="http://192.168.1.10:8080" maxlength="300" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
+<div class="dua">
+<div class="field"><label for="camera-user">Username kamera (jika ada)</label><span class="petunjuk" id="camera-user-h">Kosongkan bila kamera tidak memakai login.</span><input id="camera-user" aria-describedby="camera-user-h" name="camera_user" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128"></div>
+<div class="field"><label for="camera-pass">Password kamera (jika ada)</label><span class="petunjuk" id="camera-pass-h">Kosongkan bila kamera tidak memakai login, atau bila ingin tetap memakai password yang sudah tersimpan.</span><input id="camera-pass" aria-describedby="camera-pass-h" name="camera_pass" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="256"></div>
+</div>
+<label class="sakelar" id="camera-clear-wrap" hidden><input type="checkbox" id="camera-clear-pass"> Hapus password kamera tersimpan</label>
+<div class="baris" style="margin-top:12px">
+<button id="camera-detect" type="button">Deteksi kamera otomatis</button>
+<button id="camera-save" class="utama" type="submit">Simpan kamera</button>
+<button id="camera-test" type="button">Uji koneksi</button>
+<button id="camera-delete" type="button" class="bahaya">Hapus konfigurasi</button>
+</div>
+</form>
+<div id="camera-msg" class="notice" role="status" aria-live="polite">Belum memuat status kamera.</div>
+</div>
+
+<div class="kartu">
+<h2 id="telegram-heading">Notifikasi Telegram</h2>
+<p>Buat bot melalui @BotFather, lalu masukkan token dan Chat ID tujuan. Token tidak pernah ditampilkan kembali setelah disimpan.</p>
+<form id="telegram-form" aria-labelledby="telegram-heading">
+<div class="field"><label for="telegram-token">Bot Token</label><span class="petunjuk" id="telegram-token-h">Kode panjang dari @BotFather. Kosongkan bila ingin tetap memakai token yang sudah tersimpan.</span><input id="telegram-token" aria-describedby="telegram-token-h" name="telegram_token" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128"></div>
+<div class="field"><label for="telegram-chat">Chat ID</label><span class="petunjuk" id="telegram-chat-h">Nomor tujuan pesan, hanya angka. Contoh: 123456789</span><input id="telegram-chat" aria-describedby="telegram-chat-h" name="telegram_chat" inputmode="numeric" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128"></div>
+<div class="baris">
+<button id="telegram-save" class="utama" type="submit">Simpan Telegram</button>
+<button id="telegram-test" type="button">Uji notifikasi</button>
+<button id="telegram-delete" type="button" class="bahaya">Hapus konfigurasi</button>
+</div>
+</form>
+<div id="telegram-msg" class="notice" role="status" aria-live="polite">Belum memuat status Telegram.</div>
+</div>
+
+<div class="kartu">
+<h2>Status integrasi</h2>
+<p>Setiap akun memiliki mesin deteksi, sumber kamera, riwayat kejadian, folder foto, dan konfigurasi Telegram yang terpisah. Jumlah akun yang dapat memantau bersamaan dibatasi oleh pengelola server. Pastikan kamera benar-benar terhubung sebelum mengandalkan pemantauan.</p>
+</div>
+</section>
+</main>
+<dialog id="konfirmasi" aria-labelledby="konf-judul">
+<h2 id="konf-judul">Konfirmasi</h2>
+<p id="konf-isi"></p>
+<form method="dialog" class="baris">
+<button value="batal" autofocus>Batal</button>
+<button id="konf-ya" value="ya" class="bahaya">Ya, lanjutkan</button>
+</form>
+</dialog>
+<script src="/aset/akun.js"></script>
+</body></html>

@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response, Streamin
 from pydantic import BaseModel
 
 import config
+import tampilan
 import fitur
 import keamanan_url
 import pengaturan
@@ -276,8 +277,8 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
         return u
 
     @app.get("/panduan", response_class=HTMLResponse)
-    def halaman_panduan():
-        return (Path(__file__).resolve().parent / "web" / "panduan.html").read_text(encoding="utf-8")
+    def halaman_panduan(request: Request):
+        return tampilan.baca_html(request, "panduan.html")
 
     @app.get("/pantau", response_class=HTMLResponse)
     def halaman_pantau(request: Request):
@@ -286,7 +287,7 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
             user(request)
         except HTTPException:
             return RedirectResponse("/akun", status_code=303)
-        return (Path(__file__).resolve().parent / "web" / "pantau.html").read_text(encoding="utf-8")
+        return tampilan.baca_html(request, "pantau.html")
 
     @app.get("/api/monitor/status")
     def status(u=Depends(user)):

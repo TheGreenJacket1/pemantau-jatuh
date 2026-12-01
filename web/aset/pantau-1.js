@@ -6,16 +6,12 @@ const S={jalan:false,tingkatLalu:0,sesiHabis:false,gagal:0,halaman:0,adaLagi:fal
   videoGalatAt:0,alarm:false,beep:null,notifSudah:false,statistikAt:0};
 
 /* ---------- util ---------- */
-const NAMA_JENIS={jatuh:'Alarm jatuh',dibatalkan:'Hampir alarm (dibatalkan)',simulasi:'Uji simulasi',terlewat:'Jatuh terlewat (dicatat manual)'};
-function waktuIndah(w){const d=new Date(w);if(!w||isNaN(d.getTime()))return String(w||'').replace('T',' ');
-  try{return d.toLocaleString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch{return String(w).replace('T',' ')}}
 function simpan(k,v){try{localStorage.setItem(k,v)}catch{}}
 function baca(k){try{return localStorage.getItem(k)}catch{return null}}
 function setTeks(el,t){if(el.textContent!==t)el.textContent=t}
 let notifTimer=null;
 function pesan(t,tipe){const n=$('#notice');n.dataset.tipe=tipe||'';n.textContent=t;clearTimeout(notifTimer);
-  notifTimer=setTimeout(()=>{n.textContent='';n.dataset.tipe=''},tipe==='error'?15000:9000)}
-$('#notice').addEventListener('click',()=>{clearTimeout(notifTimer);const n=$('#notice');n.textContent='';n.dataset.tipe=''});
+  notifTimer=setTimeout(()=>{n.textContent='';n.dataset.tipe=''},tipe==='error'?9000:5000)}
 class SesiBerakhir extends Error{}
 async function api(url,method='GET',body){
   const o={method,headers:H,credentials:'same-origin'};if(body!==undefined)o.body=JSON.stringify(body);
@@ -53,7 +49,7 @@ function mulaiBeep(){if(S.alarm&&!S.beep){bunyi();S.beep=setInterval(bunyi,1800)
 function berhentiBeep(){if(S.beep){clearInterval(S.beep);S.beep=null}}
 function infoAlarm(){
   const t=$('#alarm-toggle'),i=$('#alarm-info');
-  t.setAttribute('aria-pressed',String(S.alarm));t.textContent='Bunyi alarm: '+(S.alarm?'HIDUP':'MATI');
+  t.setAttribute('aria-pressed',String(S.alarm));t.textContent='Alarm suara: '+(S.alarm?'hidup':'mati');
   let ket='';
   if(S.alarm){
     if(!ctx||ctx.state!=='running')ket='Alarm suara dihidupkan, tetapi browser menangguhkan audio. Klik atau ketuk di mana saja pada halaman untuk mengaktifkannya.';
@@ -105,12 +101,10 @@ function status(s){
   setTeks(b,label);if(b.className!==kelas)b.className=kelas;
   const peringatan=(s.peringatan||[]).join(' ');
   setTeks($('#detail'),peringatan||s.pesan_sistem||(s.jalan?s.kamera:(s.kamera_tersimpan?'Kamera tersimpan. Tekan Mulai pemantauan.':'Belum ada kamera. Atur di halaman Akun & perangkat.'))||'Status mesin diperbarui.');
-  if(tingkat===2)setTeks($('#detail'),'Segera periksa kondisi orang di lokasi. Jika perlu, hubungi keluarga atau layanan darurat. Setelah aman, tekan Reset status.');
-  else if(tingkat===1)setTeks($('#detail'),'Sistem sedang memastikan apakah orang tersebut bangkit kembali. Bersiap untuk memeriksa.');
   setTeks($('#camera'),'Kamera: '+(s.kamera||(s.kamera_tersimpan?'tersimpan, belum dijalankan':'belum terhubung')));
-  setTeks($('#fps'),'Kecepatan gambar: '+(s.fps||0)+' per detik');
-  setTeks($('#telegram'),'Notifikasi Telegram: '+(s.telegram?'aktif':'belum diatur'));
-  setTeks($('#system'),'Mesin pemantauan: '+(s.jalan?'berjalan':'berhenti'));
+  setTeks($('#fps'),'FPS: '+(s.fps||0));
+  setTeks($('#telegram'),'Telegram: '+(s.telegram?'aktif':'tidak dikonfigurasi'));
+  setTeks($('#system'),'Status: '+(s.jalan?'berjalan':'berhenti'));
   renderOrang(s.jalan?s.orang:[]);
   const sk=$('#skeleton');sk.disabled=!s.jalan;if(s.jalan&&typeof s.skeleton==='boolean'&&document.activeElement!==sk)sk.checked=s.skeleton;
   $('#start').disabled=!!s.jalan;$('#stop').disabled=!s.jalan;
@@ -156,7 +150,7 @@ async function statistik(){
     const pct=x=>x==null?'belum cukup data':Math.round(x*100)+'%';
     const baris=[['Alarm jatuh',d.alarm],['Dikonfirmasi benar',d.benar],['Alarm salah',d.salah],['Belum dinilai',d.belum_dinilai],
       ['Jatuh terlewat (dicatat)',d.terlewat],['Dibatalkan otomatis',d.dibatalkan],['Simulasi',d.simulasi],
-      ['Ketepatan alarm',pct(d.presisi)],['Jatuh yang berhasil terdeteksi (batas atas)',pct(d.recall_batas_atas)]];
+      ['Presisi',pct(d.presisi)],['Recall (batas atas)',pct(d.recall_batas_atas)]];
     const dl=document.createElement('dl');dl.className='stat';
     for(const [k,v] of baris){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=String(v);dl.append(dt,dd)}
     const p=document.createElement('p');p.className='catatan';p.textContent=d.catatan||'';
@@ -187,18 +181,18 @@ function kartuKejadian(e){
   const box=document.createElement('article');box.className='event';
   if(e.foto_url){const im=document.createElement('img');im.src=e.foto_url;im.alt='Foto bukti kejadian #'+e.id;im.loading='lazy';im.width=400;im.height=300;box.append(im)}
   const info=document.createElement('div');
-  const title=document.createElement('b');title.textContent=(NAMA_JENIS[e.jenis]||e.jenis||'Kejadian')+' #'+e.id;
-  const when=document.createElement('div');when.className='muted';when.textContent=waktuIndah(e.waktu);
-  const msg=document.createElement('div');msg.textContent=(e.pesan||'')+(e.label?' • '+(e.label==='benar'?'Dinilai: alarm benar':e.label==='salah'?'Dinilai: alarm salah':'Label: '+e.label):'')+(e.ditangani_waktu?' • Sudah ditangani':'');
+  const title=document.createElement('b');title.textContent=(e.jenis||'Kejadian').toUpperCase()+' #'+e.id;
+  const when=document.createElement('div');when.className='muted';when.textContent=(e.waktu||'').replace('T',' ');
+  const msg=document.createElement('div');msg.textContent=(e.pesan||'')+(e.label?' • Label: '+e.label:'')+(e.ditangani_waktu?' • Sudah ditangani':'');
   info.append(title,when,msg);
   const c=document.createElement('div');c.className='actions';
   const btn=(label,aria,fn,kelas)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',aria+' (kejadian #'+e.id+')');if(kelas)b.className=kelas;b.onclick=fn;c.append(b)};
   const aksiEv=(url,m,b)=>api(url,m,b).then(()=>{events(true);statistik()}).catch(galat);
   if(e.jenis==='jatuh'||e.jenis==='dibatalkan'){
-    btn('Alarm ini benar','Tandai alarm ini benar',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'benar'}));
-    btn('Alarm ini salah','Tandai alarm ini salah',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'salah'}))}
+    btn('Benar','Tandai benar',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'benar'}));
+    btn('Alarm salah','Tandai alarm salah',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'salah'}))}
   if(e.jenis==='jatuh'&&!e.ditangani_waktu)btn('Sudah ditangani','Tandai sudah ditangani',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/ditangani','POST',{}));
-  btn('Hapus kejadian','Hapus kejadian',async()=>{if(await konfirmasi('Hapus kejadian?','Kejadian #'+e.id+' beserta foto buktinya akan dihapus permanen.','Ya, hapus'))aksiEv('/api/monitor/kejadian/'+e.id,'DELETE',{})},'bahaya');
+  btn('Hapus','Hapus',async()=>{if(await konfirmasi('Hapus kejadian?','Kejadian #'+e.id+' beserta foto buktinya akan dihapus permanen.','Ya, hapus'))aksiEv('/api/monitor/kejadian/'+e.id,'DELETE',{})},'bahaya');
   info.append(c);box.append(info);return box}
 $('#f-jenis').onchange=$('#f-label').onchange=()=>{S.halaman=0;events(true)};
 $('#prev').onclick=()=>{if(S.halaman>0){S.halaman--;events(true)}};
@@ -258,7 +252,7 @@ $('#resetparams').onclick=async()=>{
   try{await api('/api/monitor/pengaturan/reset','POST',{});await muatParameter();pesan('Parameter dikembalikan ke bawaan.')}catch(e){galat(e)}};
 
 /* ---------- mulai ---------- */
-S.alarm=baca('alarm')!=='0';infoAlarm();judulTab(0);
+S.alarm=baca('alarm')==='1';infoAlarm();judulTab(0);
 loop();events(true);statistik();muatParameter();
 setInterval(()=>events(false),10000);
 })();

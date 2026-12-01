@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panduan Pengguna | Pemantau Jatuh</title>
+<style>
+/* Pemantau Jatuh | sistem antarmuka editorial
+   Kertas tulang, tinta hampir hitam, satu aksen biru sinyal.
+   Merah dipakai hanya untuk satu arti: jatuh terdeteksi atau risiko nyata.
+   Serif besar untuk judul, sans bersih untuk teks panjang. */
+:root{
+  color-scheme:light;
+  --kertas:#F5F4EF;--permukaan:#FFFFFF;--tinta:#121410;--redam:#5B5F57;
+  --garis:#DCDAD1;--garis-tegas:#767670;
+  --aksen:#1C3FAA;--aksen-gelap:#16308A;--aksen-lembut:#E9EDF9;
+  --aman:#1E6243;--waspada:#845200;--bahaya:#B3141B;--bahaya-lembut:#FBEDEB;
+  --radius:4px;--lebar:1180px;--jarak:clamp(18px,4vw,40px);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--kertas);color:var(--tinta);font:16px/1.68 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.02em;line-height:1.14;margin:0}
+h1{font-size:clamp(2rem,5.2vw,3rem)}
+h2{font-size:clamp(1.3rem,2.3vw,1.6rem);line-height:1.24}
+p{margin:0 0 1em}p:last-child{margin-bottom:0}
+a{color:var(--aksen);text-decoration-thickness:1px;text-underline-offset:3px;transition:color 220ms var(--ease)}
+a:hover{color:var(--tinta)}
+img{max-width:100%}
+:focus-visible{outline:3px solid var(--tinta);outline-offset:3px;border-radius:2px}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--tinta);color:#fff;padding:10px 16px;z-index:100;text-decoration:none;font-weight:600}
+.skip-link:focus{left:12px;top:12px}
+.tapak{background:var(--kertas);border-bottom:1px solid var(--garis)}
+.tapak-isi{max-width:var(--lebar);margin:0 auto;padding:14px var(--jarak);display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+.merek{display:flex;align-items:baseline;gap:14px;margin-right:auto;min-width:0}
+.merek-nama{font-family:var(--serif);font-size:1.32rem;letter-spacing:-.02em;white-space:nowrap}
+.merek-nama a{color:inherit;text-decoration:none}
+.merek-lokasi{font-size:.8rem;color:var(--redam);border-left:1px solid var(--garis-tegas);padding-left:14px;white-space:nowrap}
+.tapak-aksi{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.taut{font-size:.9rem;font-weight:600;color:var(--tinta);text-decoration:none;
+  border-bottom:1px solid transparent;padding-bottom:2px;transition:border-color 220ms var(--ease)}
+.taut:hover{border-bottom-color:var(--tinta);color:var(--tinta)}
+.taut[aria-current=page]{border-bottom-color:var(--aksen)}
+main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--jarak) 72px}
+
+/* Panduan panjang */
+.panduan{max-width:760px;margin:0 auto}
+.panduan-kepala{padding-bottom:clamp(22px,3.4vw,36px);border-bottom:1px solid var(--garis)}
+.panduan-kepala h1{font-size:clamp(2.1rem,5.4vw,3.2rem);max-width:24ch;letter-spacing:-.03em}
+.panduan-kepala p{color:var(--redam);max-width:58ch;margin:16px 0 0;font-size:1.02rem}
+.bagian{border-top:1px solid var(--garis);padding:clamp(22px,3.4vw,34px) 0}
+.bagian:first-of-type{border-top:0;padding-top:clamp(22px,3.4vw,34px)}
+.bagian h2{max-width:34ch;margin-bottom:14px}
+.bagian p{color:var(--redam);max-width:66ch}
+.bagian strong{color:var(--tinta);font-weight:650}
+.bagian ul,.bagian ol{padding-left:1.2em;margin:12px 0 16px;max-width:66ch}
+.bagian li{margin:.5em 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;
+  background:#EBE8DF;padding:2px 6px;border-radius:2px;overflow-wrap:anywhere;color:var(--tinta)}
+.awas{border-left:2px solid var(--bahaya);background:var(--bahaya-lembut);
+  padding:14px 18px;margin:18px 0;font-size:.93rem;color:#5A1210;max-width:66ch}
+.awas strong{color:var(--bahaya)}
+.nota{border-left:2px solid var(--garis-tegas);padding:2px 0 2px 18px;margin:16px 0;
+  color:var(--redam);font-size:.92rem;max-width:64ch}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media(max-width:640px){.merek-lokasi{display:none}}
+</style>
+<link rel="stylesheet" href="/aset/ramah.css">
+<script src="/aset/ramah.js"></script>
+</head>
+<body>
+<a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+<header class="tapak">
+<div class="tapak-isi">
+<div class="merek"><span class="merek-nama"><a href="/pantau">Pemantau Jatuh</a></span><span class="merek-lokasi">Panduan pengguna</span></div>
+<nav class="tapak-aksi" aria-label="Navigasi akun">
+<a class="taut" href="/pantau">Dashboard pemantauan</a>
+<a class="taut" href="/akun">Akun &amp; perangkat</a>
+<a class="taut" href="/panduan" aria-current="page">Panduan</a>
+</nav>
+</div>
+</header>
+<main id="main-content">
+<article class="panduan">
+<div class="panduan-kepala">
+<h1>Panduan pengguna</h1>
+<p>Langkah menyiapkan akun, kamera, dan notifikasi sampai pemantauan berjalan, ditambah cara membaca setiap status yang muncul.</p>
+</div>
+
+<section class="bagian">
+<h2>Mulai cepat: 3 langkah</h2>
+<ol class="langkah-cepat">
+<li><strong>Buat akun</strong> di halaman <a href="/akun">Akun &amp; perangkat</a>.</li>
+<li><strong>Hubungkan kamera</strong> (HP dengan aplikasi IP Webcam), lalu tekan Simpan kamera dan Uji koneksi.</li>
+<li><strong>Buka Pemantauan</strong> dan tekan <strong>Mulai pemantauan</strong>. Pastikan gambar kamera tampil.</li>
+</ol>
+<p class="nota">Setiap langkah dijelaskan lebih rinci di bawah. Ukuran huruf dan kontras bisa diubah lewat tombol di bagian paling atas halaman.</p>
+</section>
+
+<section class="bagian">
+<h2>Jika alarm JATUH berbunyi</h2>
+<ol>
+<li>Segera datangi atau hubungi orang yang dipantau. Jangan menunggu.</li>
+<li>Periksa apakah ia sadar, bisa bicara, atau terluka. Bila ada tanda bahaya, hubungi layanan darurat setempat atau keluarga.</li>
+<li>Setelah kondisi aman, tekan <strong>Sudah ditangani</strong> pada riwayat dan <strong>Reset status</strong> pada halaman Pemantauan.</li>
+</ol>
+<div class="awas"><strong>Ingat:</strong> alarm bisa salah, dan sistem bisa saja tidak mendeteksi jatuh. Jika Anda khawatir, periksa langsung tanpa menunggu alarm.</div>
+</section>
+
+<section class="bagian">
+<h2>1. Membuat akun</h2>
+<ol>
+<li>Buka <a href="/akun">Akun &amp; perangkat</a>, lalu pilih Buat akun.</li>
+<li>Isi username, email, dan kata sandi minimal 12 karakter.</li>
+<li>Setelah berhasil, akun otomatis masuk. Gunakan akun sendiri agar riwayat dan perangkat tetap terpisah.</li>
+</ol>
+</section>
+
+<section class="bagian">
+<h2>2. Menghubungkan kamera IP Webcam</h2>
+<ol>
+<li>Hubungkan HP dan server aplikasi ke jaringan yang sama atau jaringan privat yang saling terhubung.</li>
+<li>Buka IP Webcam di HP dan tekan Start Server.</li>
+<li>Catat alamat IP serta port yang tampil, biasanya <code>http://IP-HP:8080</code>.</li>
+<li>Di Akun &amp; perangkat, masukkan alamat dasar kamera. Jangan tambahkan <code>/video</code>.</li>
+<li>Isi username/password kamera bila diaktifkan, klik Simpan kamera, lalu Uji koneksi.</li>
+</ol>
+<p>Uji koneksi harus menyatakan kamera mengirim gambar JPEG.</p>
+<div class="awas"><strong>Catatan deployment cloud:</strong> server cloud tidak dapat menjangkau IP LAN HP seperti 192.168.x.x atau 10.x.x.x secara langsung. Template deployment memblokir alamat privat untuk mengurangi SSRF. Diperlukan VPN/relay privat atau edge agent yang terautentikasi. Jangan membuka port IP Webcam langsung ke internet atau menonaktifkan pembatasan keamanan hanya agar IP privat bisa disimpan.</div>
+</section>
+
+<section class="bagian">
+<h2>3. Menyiapkan notifikasi Telegram (opsional)</h2>
+<ol>
+<li>Buat bot melalui @BotFather.</li>
+<li>Simpan Bot Token dan dapatkan Chat ID akun/grup tujuan.</li>
+<li>Masukkan token dan Chat ID pada bagian Notifikasi Telegram.</li>
+<li>Klik Simpan Telegram, lalu Uji notifikasi.</li>
+<li>Pastikan pesan tes diterima. Gunakan satu token bot untuk satu akun pemantauan.</li>
+</ol>
+<p class="nota">Jangan membagikan Bot Token. Jika bocor, cabut atau ganti melalui BotFather dan perbarui pengaturan.</p>
+</section>
+
+<section class="bagian">
+<h2>4. Memulai pemantauan</h2>
+<ol>
+<li>Buka Dashboard pemantauan.</li>
+<li>Pastikan status kamera dan Telegram sesuai.</li>
+<li>Klik Mulai pemantauan.</li>
+<li>Pastikan gambar tampil, FPS bergerak, dan status kamera menunjukkan TERHUBUNG.</li>
+</ol>
+<div class="awas"><strong>Penting:</strong> layar kosong, FPS 0, kamera terputus, atau status KAMERA BELUM SIAP berarti sistem tidak sedang memantau jatuh. Jangan mengandalkan sistem sebelum kamera benar-benar tersambung.</div>
+</section>
+
+<section class="bagian">
+<h2>5. Memahami status</h2>
+<ul>
+<li><strong>MESIN BERHENTI:</strong> mesin belum berjalan.</li>
+<li><strong>MESIN AKTIF, KAMERA BELUM SIAP:</strong> mesin berjalan, tetapi belum menerima gambar.</li>
+<li><strong>AMAN:</strong> tidak ada indikasi jatuh pada frame yang diterima.</li>
+<li><strong>WASPADA:</strong> postur terbaring terlihat, tetapi belum memenuhi seluruh kondisi alarm.</li>
+<li><strong>VALIDASI:</strong> indikasi jatuh sedang menunggu validasi kondisi diam/gerakan.</li>
+<li><strong>JATUH TERDETEKSI:</strong> alarm jatuh telah dipicu.</li>
+</ul>
+</section>
+
+<section class="bagian">
+<h2>6. Riwayat dan kontrol</h2>
+<ul>
+<li><strong>Benar / Alarm salah:</strong> beri label hasil alarm untuk evaluasi.</li>
+<li><strong>Sudah ditangani:</strong> tandai alarm setelah kondisi di lokasi diperiksa.</li>
+<li><strong>Catat jatuh terlewat:</strong> masukkan jatuh nyata yang tidak terdeteksi.</li>
+<li><strong>Unduh riwayat CSV:</strong> ekspor daftar kejadian.</li>
+<li><strong>Hapus:</strong> menghapus kejadian dan foto buktinya secara permanen.</li>
+<li><strong>Uji simulasi jatuh:</strong> menguji alur alarm/notifikasi, bukan menguji akurasi pengenalan jatuh nyata.</li>
+<li><strong>Reset status:</strong> reset pelacakan saat ini; tidak menghapus riwayat.</li>
+<li><strong>Hentikan:</strong> menghentikan mesin pemantauan akun.</li>
+</ul>
+</section>
+
+<section class="bagian">
+<h2>7. Kalibrasi dan parameter</h2>
+<ol>
+<li>Jalankan kamera dan mulai pemantauan.</li>
+<li>Klik Mulai kalibrasi.</li>
+<li>Lakukan gerakan normal yang lazim terjadi di area tersebut. Jangan sengaja melakukan jatuh.</li>
+<li>Jika hasil tersedia, periksa tabel usulan dan peringatan lalu klik Terapkan hasil.</li>
+<li>Parameter bisa disesuaikan manual; klik Simpan parameter setelah mengubahnya.</li>
+</ol>
+<p>Kalibrasi adalah titik awal, bukan jaminan akurasi. Uji kembali dengan aktivitas normal dan skenario aman.</p>
+</section>
+
+<section class="bagian">
+<h2>8. Keamanan dan keterbatasan</h2>
+<ul>
+<li>Gunakan kata sandi unik dan jangan berbagi akun. Logout pada perangkat bersama.</li>
+<li>Kredensial kamera dan Telegram dienkripsi saat disimpan. Kunci enkripsi dan backup wajib dijaga pemilik server.</li>
+<li>Video dan foto bukti bersifat sensitif; batasi akses hanya untuk petugas berwenang.</li>
+<li>Sistem bergantung pada kamera, jaringan, pencahayaan, posisi, dan bidang pandang.</li>
+<li>Pemantau Jatuh adalah alat bantu, bukan perangkat medis atau pengganti pengawasan manusia. Tetap sediakan pemeriksaan manusia dan prosedur darurat.</li>
+</ul>
+</section>
+</article>
+</main>
+</body></html>
