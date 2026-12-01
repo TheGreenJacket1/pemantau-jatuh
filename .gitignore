@@ -24,3 +24,7 @@ captures/
 .freebuff/
 .vscode/
 *.bak_*
+
+# Cadangan lokal sebelum refactor (sudah ada di riwayat git)
+data/cadangan_*/
+web_cadangan_*/

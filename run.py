@@ -33,22 +33,28 @@ def main() -> int:
     token = config.WEB_TOKEN
     if not token:
         token = secrets.token_urlsafe(9)
-        log.warning("WEB_TOKEN kosong. Kata sandi sementara untuk sesi ini: %s  (isi WEB_TOKEN di .env agar tetap)",
-                    token)
+        if getattr(config, "ENABLE_LEGACY_MONITOR", True):
+            print(f"[INFO] WEB_TOKEN kosong. Kata sandi sementara untuk sesi ini: {token}  (isi WEB_TOKEN di .env agar tetap)",
+                  file=sys.stderr, flush=True)
+            log.warning("WEB_TOKEN kosong; kata sandi sementara ditampilkan di konsol saja (tidak ditulis ke log file).")
     elif not lokal and len(token) < 10:
         log.error("WEB_TOKEN minimal 10 karakter bila WEB_HOST bukan 127.0.0.1. Server tidak dijalankan.")
         return 2
 
-    pengaturan.muat()
-    from engine import MesinDeteksi          # import berat (mediapipe) setelah pemeriksaan di atas
-    from pengawas import Pengawas
     from server import buat_app
-    from telegram_bot import BotTelegram
 
-    db = DB(config.FILE_DB)
-    mesin = MesinDeteksi(db)
-    app = buat_app(mesin, db, token, bot=BotTelegram(mesin, db, mesin.notifier),
-                   pengawas=Pengawas(mesin, db, mesin.notifier))
+    if getattr(config, "ENABLE_LEGACY_MONITOR", True):
+        pengaturan.muat()
+        from engine import MesinDeteksi          # import berat (mediapipe) setelah pemeriksaan di atas
+        from pengawas import Pengawas
+        from telegram_bot import BotTelegram
+
+        db = DB(config.FILE_DB)
+        mesin = MesinDeteksi(db)
+        app = buat_app(mesin, db, token, bot=BotTelegram(mesin, db, mesin.notifier),
+                       pengawas=Pengawas(mesin, db, mesin.notifier))
+    else:
+        app = buat_app(None, None, token)
     alamat = "localhost" if lokal else config.WEB_HOST
     log.info("Dashboard: http://%s:%d", alamat, config.WEB_PORT)
     uvicorn.run(

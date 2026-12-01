@@ -3,6 +3,7 @@
 BATASAN: hanya mengurangi alarm palsu dari gerakan normal yang direkam. Tidak bisa membuktikan
 bahwa jatuh asli tetap terdeteksi. Selalu uji dengan simulasi/rekaman jatuh sesudah menerapkan hasilnya.
 """
+import threading
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -15,6 +16,7 @@ MAKS_FRAKSI_TERBARING = 0.20
 
 class Kalibrasi:
     def __init__(self):
+        self._kunci = threading.RLock()
         self.aktif = False
         self.durasi = 30.0
         self.mulai_t = 0.0
@@ -22,42 +24,59 @@ class Kalibrasi:
         self._sampel: Dict[str, List[float]] = {}
 
     def mulai(self, durasi: float, t: float) -> None:
-        self.aktif = True
-        self.durasi = float(max(10.0, min(120.0, durasi)))
-        self.mulai_t = t
-        self.hasil = None
-        self._sampel = {"sudut": [], "rasio": [], "turun": [], "gerak": [], "horizontal": []}
+        with self._kunci:
+            self.aktif = True
+            self.durasi = float(max(10.0, min(120.0, durasi)))
+            self.mulai_t = t
+            self.hasil = None
+            self._sampel = {"sudut": [], "rasio": [], "turun": [], "gerak": [], "horizontal": []}
 
     def batal(self) -> None:
-        self.aktif = False
-        self._sampel = {}
+        with self._kunci:
+            self.aktif = False
+            self._sampel = {}
 
     def sisa(self, t: float) -> float:
-        return max(0.0, self.durasi - (t - self.mulai_t)) if self.aktif else 0.0
+        with self._kunci:
+            return max(0.0, self.durasi - (t - self.mulai_t)) if self.aktif else 0.0
 
     def jumlah(self) -> int:
-        return len(self._sampel.get("sudut", []))
+        with self._kunci:
+            return len(self._sampel.get("sudut", []))
+
+    def status_ringkas(self, t: float) -> Dict[str, Any]:
+        with self._kunci:
+            sisa = max(0.0, self.durasi - (t - self.mulai_t)) if self.aktif else 0.0
+            return {
+                "aktif": self.aktif,
+                "sisa": round(sisa, 1),
+                "durasi": self.durasi,
+                "sampel": len(self._sampel.get("sudut", [])),
+                "ada_hasil": self.hasil is not None,
+            }
 
     def tambah(self, t: float, sudut: float, rasio: float, turun: float, gerak: float, horizontal: bool) -> bool:
         """Catat satu sampel. True jika waktu rekam selesai (hasil sudah dihitung)."""
-        if not self.aktif:
+        with self._kunci:
+            if not self.aktif:
+                return False
+            s = self._sampel
+            s["sudut"].append(sudut)
+            s["rasio"].append(rasio)
+            s["turun"].append(turun)
+            s["gerak"].append(gerak)
+            s["horizontal"].append(1.0 if horizontal else 0.0)
+            if t - self.mulai_t >= self.durasi:
+                self.aktif = False
+                self.hasil = self._hitung()
+                return True
             return False
-        s = self._sampel
-        s["sudut"].append(sudut)
-        s["rasio"].append(rasio)
-        s["turun"].append(turun)
-        s["gerak"].append(gerak)
-        s["horizontal"].append(1.0 if horizontal else 0.0)
-        if t - self.mulai_t >= self.durasi:
-            self.aktif = False
-            self.hasil = self._hitung()
-            return True
-        return False
 
     def selesaikan_paksa(self) -> None:
-        if self.aktif:
-            self.aktif = False
-            self.hasil = self._hitung()
+        with self._kunci:
+            if self.aktif:
+                self.aktif = False
+                self.hasil = self._hitung()
 
     def _hitung(self) -> Dict[str, Any]:
         n = self.jumlah()

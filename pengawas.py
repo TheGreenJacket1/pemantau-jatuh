@@ -18,11 +18,12 @@ UMUR_BEKU = 20.0
 
 
 class Pengawas:
-    def __init__(self, mesin, db, notifier, jam: Callable[[], float] = time.monotonic):
+    def __init__(self, mesin, db, notifier, jam: Callable[[], float] = time.monotonic, config_override=None):
         self.mesin = mesin
         self.db = db
         self.notifier = notifier
         self._jam = jam
+        self.config_override = config_override
         self._berhenti = threading.Event()
         self._thread = None
         # kunci -> {"sejak": float|None, "diberitahu": bool, "teks": str}
@@ -41,11 +42,18 @@ class Pengawas:
             self._thread.join(timeout=3.0)
 
     def _loop(self) -> None:
-        while not self._berhenti.wait(INTERVAL):
-            try:
-                self.periksa()
-            except Exception:  # noqa: BLE001
-                log.exception("Pengawas galat (diabaikan)")
+        token_cfg = None
+        if self.config_override is not None and hasattr(config, "gunakan_override"):
+            token_cfg = config.gunakan_override(self.config_override)
+        try:
+            while not self._berhenti.wait(INTERVAL):
+                try:
+                    self.periksa()
+                except Exception:  # noqa: BLE001
+                    log.exception("Pengawas galat (diabaikan)")
+        finally:
+            if token_cfg is not None:
+                config.pulihkan_override(token_cfg)
 
     def _kabari(self, teks: str) -> None:
         log.warning("PENGAWAS: %s", teks)

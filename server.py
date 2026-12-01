@@ -19,6 +19,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+import anyio
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -50,15 +51,28 @@ class Sesi:
         return hmac.compare_digest(t.encode("utf-8"), self.token.encode("utf-8"))
 
     def terkunci(self, ip: str) -> bool:
+        sekarang = time.time()
         with self._k:
-            q = self._gagal[ip]
-            while q and time.time() - q[0] > 300:
+            q = self._gagal.get(ip)
+            if not q:
+                return False
+            while q and sekarang - q[0] > 300:
                 q.popleft()
+            if not q:
+                self._gagal.pop(ip, None)
+                return False
             return len(q) >= 5
 
     def catat_gagal(self, ip: str) -> None:
+        sekarang = time.time()
         with self._k:
-            self._gagal[ip].append(time.time())
+            self._gagal[ip].append(sekarang)
+            if len(self._gagal) > 5000:
+                for k in [k for k, v in list(self._gagal.items()) if not v or sekarang - v[-1] > 300]:
+                    self._gagal.pop(k, None)
+                while len(self._gagal) > 5000:
+                    tertua = min(self._gagal, key=lambda k: self._gagal[k][-1] if self._gagal[k] else 0.0)
+                    self._gagal.pop(tertua, None)
 
     def buat(self, ip: str) -> str:
         sid = secrets.token_urlsafe(32)
@@ -104,14 +118,14 @@ class SkeletonIn(BaseModel):
     nilai: bool
 
 
-def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Optional[Path] = None) -> FastAPI:
+def buat_app(mesin=None, db=None, token: str = "", bot=None, pengawas=None, folder_foto: Optional[Path] = None) -> FastAPI:
     sesi = Sesi(token)
     folder_foto = Path(folder_foto or config.FOLDER_CAPTURE)
     slot = threading.BoundedSemaphore(MAKS_PENONTON)
 
     @asynccontextmanager
     async def lifespan(_app):
-        legacy_aktif = bool(getattr(config, "ENABLE_LEGACY_MONITOR", True))
+        legacy_aktif = bool(getattr(config, "ENABLE_LEGACY_MONITOR", True)) and mesin is not None
         try:
             # Pada hosting cloud, kamera tidak berada di komputer server. Mesin legacy
             # dimatikan agar tidak mencoba webcam virtual dan menghabiskan CPU/RAM.
@@ -131,7 +145,8 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
                     if x:
                         x.hentikan()
                 mesin.hentikan()
-            db.tutup()
+            if db is not None:
+                db.tutup()
             pengelola = getattr(_app.state, "pengelola_monitor", None)
             if pengelola:
                 pengelola.tutup()
@@ -154,17 +169,25 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
         resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         resp.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         resp.headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data:; "
-                                                   "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+                                                   "style-src 'self' 'unsafe-inline'; script-src 'self'; script-src-attr 'none'; "
                                                    "connect-src 'self'; object-src 'none'; base-uri 'self'; "
                                                    "form-action 'self'; frame-ancestors 'none'")
         if request.url.scheme == "https":
             resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        if (request.url.path.startswith("/api/") or request.url.path == "/"
-                or resp.headers.get("content-type", "").startswith("text/html")):
+        if not request.url.path.startswith(("/api/monitor/foto/", "/foto/")) and (
+            request.url.path.startswith("/api/")
+            or request.url.path == "/"
+            or resp.headers.get("content-type", "").startswith("text/html")
+        ):
             resp.headers["Cache-Control"] = "no-store"
         return resp
 
+    def wajib_legacy() -> None:
+        if not bool(getattr(config, "ENABLE_LEGACY_MONITOR", True)) or mesin is None or db is None:
+            raise HTTPException(404, "Mode dashboard lama dinonaktifkan.")
+
     def wajib_login(request: Request) -> None:
+        wajib_legacy()
         if not sesi.valid(request.cookies.get(COOKIE)):
             raise HTTPException(401, "Belum masuk")
 
@@ -179,6 +202,18 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
     def baca_html(nama: str) -> str:
         return (WEB_DIR / nama).read_text(encoding="utf-8")
 
+    @app.get("/aset/{nama}")
+    def aset_skrip(nama: str):
+        import re as _re
+        from fastapi.responses import Response as _Response
+        if not _re.fullmatch(r"[a-z0-9_-]{1,40}\.js", nama):
+            raise HTTPException(404, "Tidak ditemukan")
+        berkas = WEB_DIR / "aset" / nama
+        if not berkas.is_file():
+            raise HTTPException(404, "Tidak ditemukan")
+        return _Response(berkas.read_bytes(), media_type="application/javascript; charset=utf-8",
+                         headers={"Cache-Control": "no-cache"})
+
     # ---- halaman & sesi -----------------------------------------------
     @app.get("/", response_class=HTMLResponse)
     def halaman(request: Request):
@@ -186,7 +221,7 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
             return RedirectResponse("/akun", status_code=307)
         return baca_html("index.html" if sesi.valid(request.cookies.get(COOKIE)) else "masuk.html")
 
-    @app.post("/api/masuk")
+    @app.post("/api/masuk", dependencies=[Depends(wajib_legacy)])
     def masuk(data: MasukIn, request: Request, response: Response):
         ip = ip_klien(request)
         if request.headers.get("x-requested-with") != HEADER_AKSI:
@@ -215,6 +250,8 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
 
     @app.get("/healthz")
     def sehat():
+        if not bool(getattr(config, "ENABLE_LEGACY_MONITOR", True)) or mesin is None:
+            return {"ok": True, "mode": "multiuser"}
         s = mesin.status()
         return JSONResponse({"ok": bool(s.get("memantau"))}, status_code=200 if s.get("memantau") else 503)
 
@@ -226,15 +263,17 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
         return s
 
     @app.get("/stream.mjpg", dependencies=[Depends(wajib_login)])
-    def stream():
+    def stream(request: Request):
         if not slot.acquire(blocking=False):
             raise HTTPException(503, f"Maksimal {MAKS_PENONTON} penonton sekaligus")
 
-        def gen():
+        async def gen():
             try:
                 terakhir = -1
                 while not mesin.berhenti.is_set():
-                    data, i = mesin.tunggu_jpeg(terakhir, 2.0)
+                    if await request.is_disconnected():
+                        break
+                    data, i = await anyio.to_thread.run_sync(mesin.tunggu_jpeg, terakhir, 0.5)
                     if data is None or i == terakhir:
                         continue
                     terakhir = i
@@ -308,22 +347,7 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
 
     @app.get("/api/statistik", dependencies=[Depends(wajib_login)])
     def statistik():
-        h = db.hitung()
-
-        def n(jenis, lb=None):
-            return sum(v for k, v in h.items() if k.split(":")[0] == jenis and (lb is None or k.split(":")[1] == lb))
-        alarm, benar, salah = n("jatuh"), n("jatuh", "benar"), n("jatuh", "salah")
-        terlewat, dibatalkan = n("terlewat"), n("dibatalkan")
-        dinilai = benar + salah
-        return {
-            "alarm": alarm, "benar": benar, "salah": salah, "belum_dinilai": alarm - dinilai,
-            "terlewat": terlewat, "dibatalkan": dibatalkan, "simulasi": n("simulasi"),
-            "presisi": round(benar / dinilai, 3) if dinilai else None,
-            "recall_batas_atas": round(benar / (benar + terlewat), 3) if (benar + terlewat) else None,
-            "catatan": ("Recall hanyalah batas atas: hanya jatuh terlewat yang Anda catat manual yang terhitung. "
-                        "Jatuh lain yang lolos tanpa diketahui tidak ikut dihitung."),
-            "siap_latih_verifier": benar + terlewat >= 15 and (salah + dibatalkan) >= 15,
-        }
+        return db.statistik()
 
     @app.get("/api/ekspor.csv", dependencies=[Depends(wajib_login)])
     def ekspor():
@@ -332,8 +356,10 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
         w.writerow(["id", "waktu", "jenis", "label", "skor"] + fitur.NAMA_FITUR)
         for e in db.semua_lengkap():
             m = e.get("metrik") or {}
-            w.writerow([e["id"], e["waktu"], e["jenis"], e["label"] or "", e["skor"] if e["skor"] is not None else ""]
-                       + [m.get(k, "") for k in fitur.NAMA_FITUR])
+            w.writerow([
+                e["id"], e["waktu"], fitur.aman_csv(e["jenis"]), fitur.aman_csv(e["label"] or ""),
+                e["skor"] if e["skor"] is not None else "",
+            ] + [m.get(k, "") for k in fitur.NAMA_FITUR])
         return Response(buf.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="kejadian.csv"'})
 
@@ -362,8 +388,11 @@ def buat_app(mesin, db, token: str, bot=None, pengawas=None, folder_foto: Option
     def tes_telegram():
         if not mesin.notifier.aktif:
             raise HTTPException(409, "Token/Chat ID Telegram belum diisi di .env")
-        mesin.notifier.kirim_teks(f"Tes dari dashboard. Lokasi: {config.NAMA_LOKASI}. Jika pesan ini terbaca, "
-                                  "notifikasi berfungsi.")
+        ok = mesin.notifier.kirim_teks(
+            f"Tes dari dashboard. Lokasi: {config.NAMA_LOKASI}. Jika pesan ini terbaca, notifikasi berfungsi."
+        )
+        if not ok:
+            raise HTTPException(503, "Antrean Telegram penuh. Coba lagi sesaat.")
         return {"ok": True}
 
     # ---- pengaturan & kalibrasi ---------------------------------------

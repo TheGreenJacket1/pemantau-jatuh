@@ -44,7 +44,10 @@ PORT_DILARANG = frozenset({
 })
 JARINGAN_PRIVAT = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
 JARINGAN_CGNAT = ipaddress.ip_network("100.64.0.0/10")
-JARINGAN_IPV6_TEREMBED = tuple(ipaddress.ip_network(n) for n in ("2002::/16", "2001::/32", "64:ff9b::/96"))
+JARINGAN_IPV6_TEREMBED = tuple(
+    ipaddress.ip_network(n)
+    for n in ("2002::/16", "2001::/32", "64:ff9b::/96", "64:ff9b:1::/48", "::/96", "::ffff:0:0:0/96", "fec0::/10", "100::/64")
+)
 POLA_HOST = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9\-.]{0,251}[A-Za-z0-9])?$")
 
 
@@ -165,7 +168,7 @@ def periksa_ip(ip_str: str, port: int, kebijakan: KebijakanURL) -> None:
     if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
         raise URLTidakAman("Alamat jaringan khusus (localhost, link-local, multicast, dsb.) tidak diizinkan untuk kamera.")
     if ip.version == 6 and any(ip in n for n in JARINGAN_IPV6_TEREMBED):
-        raise URLTidakAman("Alamat IPv6 transisi (6to4/Teredo/NAT64) tidak diizinkan.")
+        raise URLTidakAman("Alamat IPv6 khusus/transisi (6to4/Teredo/NAT64/site-local) tidak diizinkan.")
     if ip in JARINGAN_CGNAT:
         if not kebijakan.izinkan_cgnat:
             raise URLTidakAman("Alamat jaringan 100.64.0.0/10 (CGNAT/Tailscale) tidak diizinkan oleh pengaturan server.")
@@ -223,15 +226,21 @@ def deteksi_kamera_otomatis(port: int = 8080, user=None, sandi=None, kebijakan=N
                 lokal.add(ip)
     except OSError:
         pass
+    probe = None
     try:
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         probe.connect(("192.0.2.1", 9))
         ip = ipaddress.ip_address(probe.getsockname()[0])
-        probe.close()
         if ip.is_private:
             lokal.add(ip)
     except OSError:
         pass
+    finally:
+        if probe is not None:
+            try:
+                probe.close()
+            except OSError:
+                pass
     jaringan = set()
     for ip in lokal:
         jaringan.add(ipaddress.ip_network(f"{ip}/24", strict=False))
@@ -239,7 +248,11 @@ def deteksi_kamera_otomatis(port: int = 8080, user=None, sandi=None, kebijakan=N
     if not kandidat:
         raise GagalKamera("Jaringan Wi-Fi lokal tidak terdeteksi. Pastikan komputer terhubung ke Wi-Fi.")
 
+    stop_event = threading.Event()
+
     def uji(host):
+        if stop_event.is_set():
+            return None
         teks = f"http://{host}:{int(port)}"
         try:
             alamat = validasi_alamat(teks, kebijakan)
@@ -257,9 +270,17 @@ def deteksi_kamera_otomatis(port: int = 8080, user=None, sandi=None, kebijakan=N
             return None
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=48) as pool:
-        for hasil in pool.map(uji, kandidat):
-            if hasil:
-                return hasil
+        futures = [pool.submit(uji, h) for h in kandidat]
+        try:
+            for fut in concurrent.futures.as_completed(futures):
+                hasil = fut.result()
+                if hasil:
+                    stop_event.set()
+                    return hasil
+        finally:
+            stop_event.set()
+            for fut in futures:
+                fut.cancel()
     raise GagalKamera("IP Webcam tidak ditemukan. Pastikan server IP Webcam aktif, satu jaringan Wi-Fi, dan port kamera benar.")
 
 
@@ -333,7 +354,7 @@ def buka_aman(alamat: AlamatKamera, path: str, *, user: Optional[str] = None, sa
 def dimensi_jpeg(data: bytes) -> Optional[Tuple[int, int]]:
     """Baca lebar/tinggi dari header JPEG tanpa mendekode (cegah decompression bomb)."""
     i, n = 2, len(data)
-    while i + 9 < n:
+    while i + 1 < n:
         if data[i] != 0xFF:
             i += 1
             continue
@@ -344,7 +365,13 @@ def dimensi_jpeg(data: bytes) -> Optional[Tuple[int, int]]:
         if m in (0xD8, 0x01) or 0xD0 <= m <= 0xD7:
             i += 2
             continue
+        if m in (0xD9, 0xDA):
+            return None
+        if i + 4 > n:
+            return None
         if m in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            if i + 9 > n:
+                return None
             return (data[i + 7] << 8) | data[i + 8], (data[i + 5] << 8) | data[i + 6]
         seg = (data[i + 2] << 8) | data[i + 3]
         if seg < 2:
@@ -385,8 +412,43 @@ def baca_snapshot(alamat: AlamatKamera, *, user=None, sandi=None, kebijakan=None
     return validasi_jpeg(data)
 
 
+def _cari_akhir_jpeg(buf: bytearray, mulai: int) -> Optional[int]:
+    """Temukan akhir frame JPEG (setelah EOI 0xFFD9) sambil melewati segmen metadata (mis. thumbnail EXIF)."""
+    n = len(buf)
+    pos = mulai + 2
+    while pos + 1 < n:
+        if buf[pos] != 0xFF:
+            pos += 1
+            continue
+        m = buf[pos + 1]
+        if m == 0xFF:
+            pos += 1
+            continue
+        if m in (0x00, 0x01, 0xD8) or 0xD0 <= m <= 0xD7:
+            pos += 2
+            continue
+        if m == 0xD9:
+            return pos + 2
+        if pos + 4 > n:
+            return None
+        seg = (buf[pos + 2] << 8) | buf[pos + 3]
+        if seg < 2:
+            break
+        if m == 0xDA:  # SOS: data scan dimulai setelah header SOS
+            scan_start = pos + 2 + seg
+            if scan_start > n:
+                return None
+            b = buf.find(b"\xff\xd9", scan_start)
+            return None if b < 0 else b + 2
+        pos += 2 + seg
+    if pos + 1 >= n:
+        return None
+    b = buf.find(b"\xff\xd9", mulai + 2)
+    return None if b < 0 else b + 2
+
+
 def iter_mjpeg(resp, maks: int = MAKS_BYTE_FRAME) -> Iterator[bytes]:
-    """Hasilkan frame JPEG satu per satu dari aliran MJPEG (multipart) dengan memindai penanda SOI/EOI."""
+    """Hasilkan frame JPEG satu per satu dari aliran MJPEG (multipart) dengan memindai struktur JPEG."""
     buf = bytearray()
     while True:
         potongan = resp.read1(65536)
@@ -399,15 +461,16 @@ def iter_mjpeg(resp, maks: int = MAKS_BYTE_FRAME) -> Iterator[bytes]:
                 if len(buf) > 4:
                     del buf[:-2]
                 break
-            b = buf.find(b"\xff\xd9", a + 2)
-            if b < 0:
-                if a > 0:
-                    del buf[:a]
+            if a > 0:
+                del buf[:a]
+                a = 0
+            akhir = _cari_akhir_jpeg(buf, 0)
+            if akhir is None:
                 if len(buf) > maks:
                     raise GagalKamera("Aliran kamera tidak valid (frame terlalu besar).")
                 break
-            frame = bytes(buf[a:b + 2])
-            del buf[:b + 2]
+            frame = bytes(buf[:akhir])
+            del buf[:akhir]
             yield frame
 
 
@@ -481,14 +544,19 @@ class SumberKameraAman:
             return self._frame, self._id
 
     def umur_frame(self) -> float:
-        if self._waktu_frame is None:
+        with self._kunci:
+            wf = self._waktu_frame
+        if wf is None:
             return float("inf")
-        return time.monotonic() - self._waktu_frame
+        return time.monotonic() - wf
 
     def status_koneksi(self) -> str:
-        if self.umur_frame() <= 2.0:
+        with self._kunci:
+            wf = self._waktu_frame
+            galat = self.pesan_galat
+        if wf is not None and (time.monotonic() - wf) <= 2.0:
             return "TERHUBUNG"
-        return f"MENYAMBUNG ULANG: {self.pesan_galat}"[:90] if self.pesan_galat else "MENYAMBUNG ULANG"
+        return f"MENYAMBUNG ULANG: {galat}"[:90] if galat else "MENYAMBUNG ULANG"
 
     def terhubung(self) -> bool:
         return self.umur_frame() <= 2.0
@@ -523,7 +591,7 @@ class SumberKameraAman:
             self._frame = arr
             self._id += 1
             self._waktu_frame = time.monotonic()
-        self.pesan_galat = ""
+            self.pesan_galat = ""
 
     def _alirkan_video(self) -> None:
         conn, resp = buka_aman(self.alamat, "/video", user=self._user, sandi=self._sandi,

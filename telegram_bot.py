@@ -3,15 +3,14 @@
 Perintah: /status /foto /riwayat /reset /bantuan. Tombol di notifikasi: "Sudah ditangani", "Alarm salah".
 Keamanan: hanya chat yang sama dengan TELEGRAM_CHAT_ID yang dilayani; semua pesan dari chat lain diabaikan.
 """
-import json
 import logging
 import os
 import threading
 import time
-import urllib.error
-import urllib.request
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
+
+import requests
 
 import config
 
@@ -52,15 +51,14 @@ class BotTelegram:
     # ---- HTTP ----------------------------------------------------------
     def _api_http(self, metode: str, data: Dict[str, Any], timeout: float = 15.0) -> Optional[Dict[str, Any]]:
         url = f"https://api.telegram.org/bot{self.notifier.token}/{metode}"
-        req = urllib.request.Request(url, data=json.dumps(data).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError as g:
-            log.warning("Telegram %s HTTP %s", metode, g.code)
-            if g.code == 409:
-                log.error("Konflik getUpdates: ada webhook atau program lain memakai bot yang sama.")
+            r = requests.post(url, json=data, timeout=timeout, allow_redirects=False)
+            if not r.ok:
+                log.warning("Telegram %s HTTP %s", metode, r.status_code)
+                if r.status_code == 409:
+                    log.error("Konflik getUpdates: ada webhook atau program lain memakai bot yang sama.")
+                return None
+            return r.json()
         except Exception as g:  # noqa: BLE001
             log.warning("Telegram %s gagal: %s", metode, self.notifier._bersihkan(str(g)))
         return None
@@ -180,7 +178,8 @@ class BotTelegram:
                 os.remove(p)
             except OSError:
                 pass
-        self.notifier.kirim_foto(path, f"Gambar terbaru {datetime.now().strftime('%H:%M:%S')}", setelah=hapus)
+        if not self.notifier.kirim_foto(path, f"Gambar terbaru {datetime.now().strftime('%H:%M:%S')}", setelah=hapus):
+            hapus(False)
 
     # ---- tombol --------------------------------------------------------
     @staticmethod

@@ -23,8 +23,10 @@ services:
         sync: false
       - key: ENABLE_LEGACY_MONITOR
         value: "0"
+      # Hanya percaya X-Forwarded-For dari proxy internal (rentang privat). "*" membuat uvicorn memakai IP paling
+      # kiri yang bisa dipalsukan klien untuk melewati rate-limit login.
       - key: FORWARDED_ALLOW_IPS
-        value: "*"
+        value: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1"
       - key: ALLOWED_HOSTS
         value: "*.onrender.com"
       - key: KAMERA_IZINKAN_PRIVAT

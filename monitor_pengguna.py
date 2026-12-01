@@ -5,9 +5,11 @@ import json
 import os
 import re
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+import anyio
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -18,11 +20,13 @@ import keamanan_url
 import pengaturan
 from database import DB
 from engine import MesinDeteksi
+from pengawas import Pengawas
 from telegram_notifier import TelegramNotifier
 from telegram_bot import BotTelegram
 
 POLA_FOTO = re.compile(r"^[A-Za-z0-9_.-]{1,120}\.(jpg|jpeg|png)$")
 CSRF = "deteksi-jatuh"
+MAKS_PENONTON_AKUN = 4
 
 
 class PengaturanIn(BaseModel):
@@ -35,6 +39,10 @@ class LabelIn(BaseModel):
 
 class KalibrasiIn(BaseModel):
     durasi: float = 30.0
+
+
+class SkeletonIn(BaseModel):
+    nilai: bool
 
 
 class PengelolaMonitor:
@@ -57,6 +65,7 @@ class PengelolaMonitor:
         folder.mkdir(parents=True, exist_ok=True)
         capture.mkdir(parents=True, exist_ok=True)
         cfg = config.salin_konfigurasi()
+        cfg.update(pengaturan.BAWAAN)
         cfg.update({
             "FOLDER_DATA": folder,
             "FOLDER_CAPTURE": capture,
@@ -94,7 +103,8 @@ class PengelolaMonitor:
             if aktif >= batas:
                 raise HTTPException(429, f"Batas {batas} mesin pemantauan bersamaan tercapai.")
             cfg, sumber, notifier, folder = self._siapkan(uid)
-            if notifier.aktif and notifier.token == getattr(config, "TELEGRAM_BOT_TOKEN", ""):
+            if (getattr(config, "ENABLE_LEGACY_MONITOR", True) and notifier.aktif
+                    and notifier.token == getattr(config, "TELEGRAM_BOT_TOKEN", "")):
                 sumber.hentikan()
                 notifier.tutup(1)
                 raise HTTPException(409, "Bot Telegram ini sedang dipakai dashboard lama. Gunakan bot berbeda untuk akun.")
@@ -104,15 +114,24 @@ class PengelolaMonitor:
                 notifier.tutup(1)
                 raise HTTPException(409, "Bot Telegram ini sedang digunakan oleh mesin lain. Gunakan bot berbeda per akun.")
             db = DB(folder / "kejadian.db")
-            mesin = bot = None
+            mesin = bot = pengawas = None
             try:
                 mesin = MesinDeteksi(db, config_override=cfg, video_source=sumber, notifier=notifier)
                 bot = BotTelegram(mesin, db, notifier, config_override=cfg)
-                self.mesin[uid] = {"mesin": mesin, "db": db, "folder": folder, "config": cfg, "bot": bot}
+                pengawas = Pengawas(mesin, db, notifier, config_override=cfg)
+                self.mesin[uid] = {
+                    "mesin": mesin, "db": db, "folder": folder, "config": cfg,
+                    "bot": bot, "pengawas": pengawas,
+                    "slot": threading.BoundedSemaphore(MAKS_PENONTON_AKUN),
+                    "db_refs": 0, "db_cond": threading.Condition(self.lock), "menutup": False,
+                }
                 mesin.mulai()
                 bot.mulai()
+                pengawas.mulai()
             except Exception:
                 self.mesin.pop(uid, None)
+                if pengawas:
+                    pengawas.hentikan()
                 if bot:
                     bot.hentikan()
                 if mesin:
@@ -125,31 +144,68 @@ class PengelolaMonitor:
             return mesin.status()
 
     def _tutup_satu(self, uid):
-        item = self.mesin.pop(uid, None)
-        if not item:
-            return
+        with self.lock:
+            item = self.mesin.pop(uid, None)
+            if not item:
+                return
+            item["menutup"] = True
         try:
+            if item.get("pengawas"):
+                item["pengawas"].hentikan()
             item["bot"].hentikan()
             item["mesin"].hentikan()
         finally:
-            item["db"].tutup()
+            with self.lock:
+                if item["db_refs"] > 0:
+                    item["db_cond"].wait_for(lambda: item["db_refs"] <= 0, timeout=2.0)
+                item["db"].tutup()
 
     def berhenti(self, uid):
-        with self.lock:
-            self._tutup_satu(uid)
+        self._tutup_satu(uid)
 
     def tutup(self):
         with self.lock:
-            for uid in list(self.mesin):
-                self._tutup_satu(uid)
+            uids = list(self.mesin)
+        for uid in uids:
+            self._tutup_satu(uid)
 
     def ambil(self, uid):
-        return self.mesin.get(uid)
+        with self.lock:
+            return self.mesin.get(uid)
+
+    @contextmanager
+    def buka_db(self, uid):
+        item = None
+        with self.lock:
+            cand = self.mesin.get(uid)
+            if cand and not cand.get("menutup"):
+                cand["db_refs"] += 1
+                item = cand
+                db = cand["db"]
+                sementara = False
+            else:
+                path = self.root / str(uid) / "kejadian.db"
+                if not path.is_file():
+                    yield None
+                    return
+                db = DB(path)
+                sementara = True
+        try:
+            yield db
+        finally:
+            if sementara:
+                db.tutup()
+            elif item is not None:
+                with self.lock:
+                    item["db_refs"] -= 1
+                    if item["db_refs"] <= 0:
+                        item["db_cond"].notify_all()
 
     def database(self, uid):
-        item = self.ambil(uid)
-        if item:
-            return item["db"], False
+        with self.lock:
+            item = self.mesin.get(uid)
+            if item and not item.get("menutup"):
+                return item["db"], False
         path = self.root / str(uid) / "kejadian.db"
         if not path.is_file():
             return None, False
@@ -168,30 +224,43 @@ class PengelolaMonitor:
 
     def konfigurasi_pengguna(self, uid):
         cfg = config.salin_konfigurasi()
+        cfg.update(pengaturan.BAWAAN)
         cfg.update(self.parameter_pengguna(uid))
         return cfg
 
     def simpan_pengaturan(self, uid, nilai):
-        item = self.mesin.get(uid)
-        if item:
-            cfg = item["config"]
-        else:
-            cfg = config.salin_konfigurasi()
-            cfg.update(self.parameter_pengguna(uid))
         bersih = pengaturan._validasi(nilai)
-        gabung = {k: cfg.get(k, pengaturan.BAWAAN[k]) for k in pengaturan.BAWAAN}
-        gabung.update(bersih)
-        folder = self.root / str(uid)
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / "pengaturan.json"
-        sementara = path.with_suffix(".json.tmp")
-        beda = {k: v for k, v in gabung.items() if v != pengaturan.BAWAAN[k]}
-        with open(sementara, "w", encoding="utf-8") as f:
-            json.dump(beda, f, indent=2, ensure_ascii=False)
-        os.replace(sementara, path)
-        if item:
-            cfg.update(bersih)
+        with self.lock:
+            item = self.mesin.get(uid)
+            if item:
+                cfg = item["config"]
+            else:
+                cfg = self.konfigurasi_pengguna(uid)
+            gabung = {k: cfg.get(k, pengaturan.BAWAAN[k]) for k in pengaturan.BAWAAN}
+            gabung.update(bersih)
+            folder = self.root / str(uid)
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / "pengaturan.json"
+            sementara = path.with_suffix(".json.tmp")
+            beda = {k: v for k, v in gabung.items() if v != pengaturan.BAWAAN[k]}
+            with open(sementara, "w", encoding="utf-8") as f:
+                json.dump(beda, f, indent=2, ensure_ascii=False)
+            os.replace(sementara, path)
+            if item:
+                cfg.update(bersih)
         return gabung
+
+    def reset_pengaturan(self, uid):
+        with self.lock:
+            item = self.mesin.get(uid)
+            if item:
+                item["config"].update(pengaturan.BAWAAN)
+            path = self.root / str(uid) / "pengaturan.json"
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return dict(pengaturan.BAWAAN)
 
 
 def pasang_rute_monitor(app: FastAPI, store, wajib_login):
@@ -221,6 +290,7 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
             return {"jalan": False, "kamera_tersimpan": bool(store.konfigurasi(u["id"]).get("kamera_url"))}
         s = item["mesin"].status()
         s["jalan"] = item["mesin"].hidup()
+        s["peringatan"] = item["pengawas"].peringatan() if item.get("pengawas") else []
         return s
 
     @app.post("/api/monitor/mulai")
@@ -241,67 +311,65 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/monitor/stream.mjpg")
-    def stream(u=Depends(user)):
+    def stream(request: Request, u=Depends(user)):
         item = pengelola.ambil(u["id"])
         if not item or not item["mesin"].hidup():
             raise HTTPException(409, "Mesin belum berjalan.")
         mesin = item["mesin"]
-        def gen():
-            terakhir = -1
-            while mesin.hidup() and not mesin.berhenti.is_set():
-                data, nomor = mesin.tunggu_jpeg(terakhir, 2.0)
-                if data is None or nomor == terakhir:
-                    continue
-                terakhir = nomor
-                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(data) + data + b"\r\n"
+        slot = item["slot"]
+        if not slot.acquire(blocking=False):
+            raise HTTPException(503, f"Maksimal {MAKS_PENONTON_AKUN} penonton sekaligus")
+
+        async def gen():
+            try:
+                terakhir = -1
+                while mesin.hidup() and not mesin.berhenti.is_set():
+                    if await request.is_disconnected():
+                        break
+                    data, nomor = await anyio.to_thread.run_sync(mesin.tunggu_jpeg, terakhir, 0.5)
+                    if data is None or nomor == terakhir:
+                        continue
+                    terakhir = nomor
+                    yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(data) + data + b"\r\n"
+            finally:
+                slot.release()
         return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame",
                                  headers={"Cache-Control": "no-store"})
 
     @app.get("/api/monitor/kejadian")
-    def kejadian(limit: int = 30, offset: int = 0, u=Depends(user)):
-        db, sementara = pengelola.database(u["id"])
-        if not db:
-            return []
-        try:
-            rows = db.daftar(limit, offset)
+    def kejadian(limit: int = 30, offset: int = 0, jenis: Optional[str] = None,
+                 label: Optional[str] = None, u=Depends(user)):
+        with pengelola.buka_db(u["id"]) as db:
+            if not db:
+                return []
+            rows = db.daftar(limit, offset, jenis or None, label or None)
             for e in rows:
                 e["foto_url"] = f"/api/monitor/foto/{e['foto']}" if e.get("foto") and POLA_FOTO.fullmatch(e["foto"]) else None
             return rows
-        finally:
-            if sementara: db.tutup()
 
     @app.post("/api/monitor/kejadian/{id_k}/label")
     def beri_label(id_k: int, data: LabelIn, u=Depends(aksi)):
-        db, sementara = pengelola.database(u["id"])
-        if not db: raise HTTPException(404, "Kejadian tidak ditemukan.")
-        try:
+        with pengelola.buka_db(u["id"]) as db:
+            if not db: raise HTTPException(404, "Kejadian tidak ditemukan.")
             try:
                 ok = db.set_label(id_k, data.label)
             except ValueError as e:
                 raise HTTPException(422, str(e))
             if not ok: raise HTTPException(404, "Kejadian tidak ditemukan.")
             return {"ok": True}
-        finally:
-            if sementara: db.tutup()
 
     @app.post("/api/monitor/kejadian/{id_k}/ditangani")
     def ditangani(id_k: int, u=Depends(aksi)):
-        db, sementara = pengelola.database(u["id"])
-        if not db: raise HTTPException(404, "Kejadian tidak ditemukan.")
-        try:
+        with pengelola.buka_db(u["id"]) as db:
+            if not db: raise HTTPException(404, "Kejadian tidak ditemukan.")
             if not db.set_ditangani(id_k): raise HTTPException(404, "Kejadian tidak ditemukan.")
             return {"ok": True}
-        finally:
-            if sementara: db.tutup()
 
     @app.delete("/api/monitor/kejadian/{id_k}")
     def hapus_kejadian(id_k: int, u=Depends(aksi)):
-        db, sementara = pengelola.database(u["id"])
-        if not db: raise HTTPException(404, "Kejadian tidak ditemukan.")
-        try:
+        with pengelola.buka_db(u["id"]) as db:
+            if not db: raise HTTPException(404, "Kejadian tidak ditemukan.")
             nama = db.hapus(id_k)
-        finally:
-            if sementara: db.tutup()
         if nama is None: raise HTTPException(404, "Kejadian tidak ditemukan.")
         if nama and POLA_FOTO.fullmatch(nama):
             folder = (pengelola.root / str(u["id"]) / "captures").resolve()
@@ -313,28 +381,24 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
 
     @app.get("/api/monitor/statistik")
     def statistik(u=Depends(user)):
-        db, sementara = pengelola.database(u["id"])
-        if not db: return {}
-        try:
-            return db.hitung()
-        finally:
-            if sementara: db.tutup()
+        with pengelola.buka_db(u["id"]) as db:
+            if not db:
+                return {}
+            return {**db.hitung(), **db.statistik()}
 
     @app.get("/api/monitor/ekspor.csv")
     def ekspor(u=Depends(user)):
-        db, sementara = pengelola.database(u["id"])
         buf = io.StringIO()
         writer = csv.writer(buf)
         writer.writerow(["id", "waktu", "jenis", "label", "pesan", "skor"] + fitur.NAMA_FITUR)
-        if db:
-            try:
+        with pengelola.buka_db(u["id"]) as db:
+            if db:
                 for e in db.semua_lengkap():
                     metrik = e.get("metrik") or {}
-                    writer.writerow([e["id"], e["waktu"], e["jenis"], e["label"] or "",
-                                     e["pesan"] or "", e["skor"] if e["skor"] is not None else ""] +
-                                    [metrik.get(k, "") for k in fitur.NAMA_FITUR])
-            finally:
-                if sementara: db.tutup()
+                    writer.writerow([
+                        e["id"], e["waktu"], fitur.aman_csv(e["jenis"]), fitur.aman_csv(e["label"] or ""),
+                        fitur.aman_csv(e["pesan"] or ""), e["skor"] if e["skor"] is not None else "",
+                    ] + [metrik.get(k, "") for k in fitur.NAMA_FITUR])
         return Response(buf.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="kejadian_akun_{u["id"]}.csv"'})
 
@@ -384,19 +448,23 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
         except ValueError as e:
             raise HTTPException(422, str(e))
 
+    @app.post("/api/monitor/pengaturan/reset")
+    def reset_pengaturan(u=Depends(aksi)):
+        return {"ok": True, "nilai": pengelola.reset_pengaturan(u["id"])}
+
     @app.post("/api/monitor/skeleton")
-    def skeleton(data: dict, u=Depends(aksi)):
+    def skeleton(data: SkeletonIn, u=Depends(aksi)):
         item = pengelola.ambil(u["id"])
         if not item: raise HTTPException(409, "Mesin belum berjalan.")
-        item["mesin"].atur_skeleton(bool(data.get("nilai")))
+        item["mesin"].atur_skeleton(data.nilai)
         return {"ok": True}
 
     @app.post("/api/monitor/kalibrasi/mulai")
     def kalibrasi_mulai(data: KalibrasiIn, u=Depends(aksi)):
         item = pengelola.ambil(u["id"])
         if not item: raise HTTPException(409, "Mesin belum berjalan.")
-        if not 10 <= data.durasi <= 180:
-            raise HTTPException(422, "Durasi kalibrasi harus 10–180 detik.")
+        if not 10 <= data.durasi <= 120:
+            raise HTTPException(422, "Durasi kalibrasi harus 10–120 detik.")
         item["mesin"].mulai_kalibrasi(data.durasi)
         return {"ok": True}
 
@@ -416,8 +484,11 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
     def kalibrasi_terapkan(u=Depends(aksi)):
         item = pengelola.ambil(u["id"])
         if not item: raise HTTPException(409, "Mesin belum berjalan.")
+        hasil = item["mesin"].kalibrasi.hasil
+        if not hasil or not hasil.get("ok"):
+            raise HTTPException(422, "Tidak ada hasil kalibrasi yang valid.")
         try:
-            return {"ok": True, "nilai": item["mesin"].terapkan_kalibrasi()}
+            return {"ok": True, "nilai": pengelola.simpan_pengaturan(u["id"], hasil["usulan"])}
         except ValueError as e:
             raise HTTPException(422, str(e))
 

@@ -41,6 +41,9 @@ def kumpulkan(db, pakai_dibatalkan=True):
 
 def latih(X, y, minimal=15):
     """Kembalikan (model, info). Raise ValueError bila data belum cukup."""
+    X = np.nan_to_num(np.asarray(X, dtype=float), nan=0.0, posinf=0.0, neginf=0.0)
+    y = np.asarray(y, dtype=int)
+    minimal = max(2, int(minimal))
     n_pos, n_neg = int((y == 1).sum()), int((y == 0).sum())
     if n_pos < minimal or n_neg < minimal:
         raise ValueError(f"Data belum cukup: {n_pos} contoh benar dan {n_neg} contoh salah/hampir alarm "
@@ -71,24 +74,33 @@ def latih(X, y, minimal=15):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--db", default=None, help="path ke file kejadian.db (bawaan: config.FILE_DB)")
+    ap.add_argument("--out", default=None, help="path output model verifier .joblib")
     ap.add_argument("--tanpa-dibatalkan", action="store_true", help="jangan pakai kejadian 'dibatalkan' sebagai negatif")
     ap.add_argument("--min", type=int, default=15)
     a = ap.parse_args()
-    db = DB(config.FILE_DB)
-    X, y, _ = kumpulkan(db, not a.tanpa_dibatalkan)
+    db_path = a.db or config.FILE_DB
+    out_path = a.out or config.FILE_VERIFIER
+    db = DB(db_path)
+    X, y, asal = kumpulkan(db, not a.tanpa_dibatalkan)
     db.tutup()
     try:
         model, info = latih(X, y, a.min)
     except ValueError as g:
         print(g)
         return 1
+    info["pakai_dibatalkan"] = not a.tanpa_dibatalkan
     import joblib
-    config.FOLDER_MODEL.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"model": model, "fitur": fitur.NAMA_FITUR, "info": info}, str(config.FILE_VERIFIER))
-    print(f"Verifier disimpan: {config.FILE_VERIFIER}")
+    from pathlib import Path
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump({"model": model, "fitur": fitur.NAMA_FITUR, "info": info}, str(out_path))
+    print(f"Verifier disimpan: {out_path}")
     print(f"Data: {info['n']} ({info['n_pos']} benar, {info['n_neg']} salah/hampir alarm), AUC validasi silang {info['auc_cv']}")
     print(f"Saran VERIFIER_AMBANG={info['ambang_saran']}: menangkap >=95% kejadian benar di validasi, "
           f"menandai {info['alarm_palsu_tertandai'] * 100:.0f}% alarm palsu.")
+    if not a.tanpa_dibatalkan and "dibatalkan" in asal:
+        print("Catatan metodologi: kejadian 'dibatalkan' direkam lebih singkat daripada 'jatuh', sehingga "
+              "fitur 'durasi' dapat bias. Bila sudah cukup banyak alarm berlabel 'salah', latih ulang dengan --tanpa-dibatalkan.")
     print("Peringatan: estimasi ini dari data kecil satu lokasi. Jangan anggap berlaku di tempat lain. "
           "Notifikasi tetap dikirim apa pun skornya.")
     return 0

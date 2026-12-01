@@ -20,3 +20,9 @@ Do not disclose tokens, passwords, camera credentials, Telegram credentials, pri
 
 ## Operational safety
 This application is an aid to monitoring, not a medical device and not a replacement for direct human supervision. Operators must verify camera connectivity, field of view, event notifications, and an independent emergency procedure.
+
+## Known limitations
+- Content-Security-Policy: scripts are served from `/aset/` and `script-src` is `'self'` (no inline scripts, no inline event-handler attributes). `style-src` still allows `'unsafe-inline'` because pages use `<style>` blocks and `style=` attributes; moving them to files is the next hardening step.
+- Registration answers 409 when a username or email is already taken, so an account's existence can still be probed. Removing this requires email verification. Mitigation in place: per-IP and global (all-IP) failed-registration limits; the global limit can briefly block new sign-ups during a probing burst.
+- Git history of the initial commit still contains the removed pre-multiuser backup folders. A history scan found no tokens or private keys in them; rewriting history was not done.
+- GitHub Actions are pinned to commit SHAs. Update them deliberately (Dependabot can propose bumps).

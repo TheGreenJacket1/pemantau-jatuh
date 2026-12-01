@@ -9,7 +9,7 @@
 :root{
   color-scheme:light;
   --kertas:#F5F4EF;--permukaan:#FFFFFF;--tinta:#121410;--redam:#5B5F57;
-  --garis:#DCDAD1;--garis-tegas:#B3B1A5;
+  --garis:#DCDAD1;--garis-tegas:#767670;
   --aksen:#1C3FAA;--aksen-gelap:#16308A;--aksen-lembut:#E9EDF9;
   --aman:#1E6243;--waspada:#845200;--bahaya:#B3141B;--bahaya-lembut:#FBEDEB;
   --radius:4px;--lebar:1180px;--jarak:clamp(18px,4vw,40px);
@@ -28,9 +28,11 @@ a{color:var(--aksen);text-decoration-thickness:1px;text-underline-offset:3px;tra
 a:hover{color:var(--tinta)}
 img{max-width:100%}
 :focus-visible{outline:3px solid var(--tinta);outline-offset:3px;border-radius:2px}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--tinta);color:#fff;padding:10px 16px;z-index:100;text-decoration:none;font-weight:600}
+.skip-link:focus{left:12px;top:12px}
 button,.tombol,.link{
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  min-height:44px;padding:10px 16px;font:600 .93rem/1.2 var(--sans);
+  min-height:48px;padding:10px 16px;font:600 .93rem/1.2 var(--sans);
   color:var(--tinta);background:var(--permukaan);
   border:1px solid var(--garis-tegas);border-radius:var(--radius);
   cursor:pointer;text-decoration:none;
@@ -40,10 +42,11 @@ button:active:not(:disabled){transform:translateY(1px)}
 button:disabled{opacity:.45;cursor:not-allowed}
 .utama,.primary{background:var(--aksen);border-color:var(--aksen);color:#fff}
 .utama:hover:not(:disabled),.primary:hover{background:var(--aksen-gelap);border-color:var(--aksen-gelap);color:#fff}
-input,select,textarea{width:100%;min-height:44px;padding:10px 12px;font:inherit;color:var(--tinta);
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;font:inherit;font-size:max(1rem,1em);color:var(--tinta);
   background:var(--permukaan);border:1px solid var(--garis-tegas);border-radius:var(--radius);
   transition:border-color 200ms var(--ease),box-shadow 200ms var(--ease)}
 input:focus,select:focus,textarea:focus{border-color:var(--aksen);outline:0;box-shadow:0 0 0 3px var(--aksen-lembut)}
+input:user-invalid{border-color:var(--bahaya)}
 .catatan,.muted{color:var(--redam);font-size:.88rem;line-height:1.6}
 
 /* Halaman masuk */
@@ -61,12 +64,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--aksen);outline:0;box-
 .panel .ket{color:var(--redam);font-size:.92rem;margin-bottom:24px}
 .field{margin-bottom:16px}
 .field label{display:block;font-weight:650;font-size:.88rem;margin-bottom:6px}
+.sandi-wrap{display:flex;gap:8px;align-items:stretch}
+.sandi-wrap input{flex:1;min-width:0}
+.sandi-toggle{flex:none;min-width:84px;padding:0 12px;font-size:.85rem}
 #b{width:100%;margin-top:4px}
 .galat{color:var(--bahaya);font-size:.88rem;min-height:1.5em;margin:12px 0 0}
 .alt{font-size:.88rem;color:var(--redam);margin:24px 0 0;padding-top:18px;border-top:1px solid var(--garis)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style></head><body>
-<main class="masuk">
+<a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+<main id="main-content" class="masuk">
 <section class="masuk-info">
 <p class="tanda">Pemantau Jatuh</p>
 <h1>Status jatuh yang terbaca sebelum sempat ditanyakan.</h1>
@@ -74,23 +81,22 @@ input:focus,select:focus,textarea:focus{border-color:var(--aksen);outline:0;box-
 </section>
 <section class="masuk-form">
 <div class="panel">
-<h2>Masuk dashboard</h2>
+<h2 id="login-heading">Masuk dashboard</h2>
 <p class="ket">Masukkan kata sandi dashboard untuk melanjutkan.</p>
-<form id="f"><div class="field"><label for="t">Kata sandi</label><input id="t" type="password" autocomplete="current-password" required autofocus></div>
-<button id="b" class="utama">Masuk</button><div id="e" class="galat" role="alert"></div></form>
+<form id="f" aria-labelledby="login-heading">
+<div class="field">
+<label for="t">Kata sandi</label>
+<div class="sandi-wrap">
+<input id="t" name="token" type="password" autocomplete="current-password" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="e" required autofocus>
+<button id="toggle-t" class="sandi-toggle" type="button" aria-pressed="false" aria-label="Tampilkan kata sandi">Lihat</button>
+</div>
+</div>
+<button id="b" class="utama" type="submit">Masuk</button>
+<div id="e" class="galat" role="alert"></div>
+</form>
 <p class="alt">Punya akun pribadi? <a href="/akun">Masuk atau daftar akun</a></p>
 </div>
 </section>
 </main>
-<script>
-document.getElementById('f').addEventListener('submit',async ev=>{
-  ev.preventDefault();const b=document.getElementById('b'),e=document.getElementById('e');b.disabled=true;e.textContent='';
-  try{const r=await fetch('/api/masuk',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'deteksi-jatuh'},
-    body:JSON.stringify({token:document.getElementById('t').value})});
-    if(r.ok){location.reload();return}
-    const d=await r.json().catch(()=>({}));e.textContent=d.detail||'Gagal masuk.';
-  }catch(x){e.textContent='Server tidak terjangkau.'}
-  b.disabled=false;
-});
-</script>
+<script src="/aset/masuk.js"></script>
 </body></html>

@@ -11,7 +11,7 @@
 :root{
   color-scheme:light;
   --kertas:#F5F4EF;--permukaan:#FFFFFF;--tinta:#121410;--redam:#5B5F57;
-  --garis:#DCDAD1;--garis-tegas:#B3B1A5;
+  --garis:#DCDAD1;--garis-tegas:#767670;
   --aksen:#1C3FAA;--aksen-gelap:#16308A;--aksen-lembut:#E9EDF9;
   --aman:#1E6243;--waspada:#845200;--bahaya:#B3141B;--bahaya-lembut:#FBEDEB;
   --radius:4px;--lebar:1180px;--jarak:clamp(18px,4vw,40px);
@@ -30,9 +30,8 @@ a{color:var(--aksen);text-decoration-thickness:1px;text-underline-offset:3px;tra
 a:hover{color:var(--tinta)}
 img{max-width:100%}
 :focus-visible{outline:3px solid var(--tinta);outline-offset:3px;border-radius:2px}
-.catatan,.muted{color:var(--redam);font-size:.88rem;line-height:1.6}
-.kartu,.card{background:var(--permukaan);border:1px solid var(--garis);border-radius:var(--radius);
-  padding:clamp(18px,2.4vw,26px);margin-bottom:20px}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--tinta);color:#fff;padding:10px 16px;z-index:100;text-decoration:none;font-weight:600}
+.skip-link:focus{left:12px;top:12px}
 .tapak{background:var(--kertas);border-bottom:1px solid var(--garis)}
 .tapak-isi{max-width:var(--lebar);margin:0 auto;padding:14px var(--jarak);display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
 .merek{display:flex;align-items:baseline;gap:14px;margin-right:auto;min-width:0}
@@ -65,25 +64,22 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 .awas strong{color:var(--bahaya)}
 .nota{border-left:2px solid var(--garis-tegas);padding:2px 0 2px 18px;margin:16px 0;
   color:var(--redam);font-size:.92rem;max-width:64ch}
-.reveal-on-scroll{opacity:0;transform:translateY(12px);transition:opacity 520ms var(--ease),transform 520ms var(--ease)}
-.reveal-on-scroll.is-visible{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){
-  .reveal-on-scroll{opacity:1;transform:none;transition:none}
-  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media(max-width:640px){.merek-lokasi{display:none}}
 </style></head>
 <body>
+<a href="#main-content" class="skip-link">Lewati ke konten utama</a>
 <header class="tapak">
 <div class="tapak-isi">
 <div class="merek"><span class="merek-nama"><a href="/pantau">Pemantau Jatuh</a></span><span class="merek-lokasi">Panduan pengguna</span></div>
 <nav class="tapak-aksi" aria-label="Navigasi akun">
 <a class="taut" href="/pantau">Dashboard pemantauan</a>
 <a class="taut" href="/akun">Akun &amp; perangkat</a>
+<a class="taut" href="/panduan" aria-current="page">Panduan</a>
 </nav>
 </div>
 </header>
-<main>
+<main id="main-content">
 <article class="panduan">
 <div class="panduan-kepala">
 <h1>Panduan pengguna</h1>
@@ -165,9 +161,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 <h2>7. Kalibrasi dan parameter</h2>
 <ol>
 <li>Jalankan kamera dan mulai pemantauan.</li>
-<li>Klik Mulai kalibrasi 30 detik.</li>
+<li>Klik Mulai kalibrasi.</li>
 <li>Lakukan gerakan normal yang lazim terjadi di area tersebut. Jangan sengaja melakukan jatuh.</li>
-<li>Jika hasil tersedia, klik Terapkan hasil.</li>
+<li>Jika hasil tersedia, periksa tabel usulan dan peringatan lalu klik Terapkan hasil.</li>
 <li>Parameter bisa disesuaikan manual; klik Simpan parameter setelah mengubahnya.</li>
 </ol>
 <p>Kalibrasi adalah titik awal, bukan jaminan akurasi. Uji kembali dengan aktivitas normal dan skenario aman.</p>
@@ -178,30 +174,11 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 <ul>
 <li>Gunakan kata sandi unik dan jangan berbagi akun. Logout pada perangkat bersama.</li>
 <li>Kredensial kamera dan Telegram dienkripsi saat disimpan. Kunci enkripsi dan backup wajib dijaga pemilik server.</li>
-<li>Video dan foto bukti adalah data sensitif; batasi akses hanya untuk petugas berwenang.</li>
+<li>Video dan foto bukti bersifat sensitif; batasi akses hanya untuk petugas berwenang.</li>
 <li>Sistem bergantung pada kamera, jaringan, pencahayaan, posisi, dan bidang pandang.</li>
 <li>Pemantau Jatuh adalah alat bantu, bukan perangkat medis atau pengganti pengawasan manusia. Tetap sediakan pemeriksaan manusia dan prosedur darurat.</li>
 </ul>
 </section>
 </article>
 </main>
-<script>
-(() => {
-  const nodes = document.querySelectorAll('main .kartu, main .card');
-  if (!nodes.length || !('IntersectionObserver' in window) ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const observer = new IntersectionObserver((entries, instance) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        instance.unobserve(entry.target);
-      }
-    }
-  }, { threshold: 0.08 });
-  nodes.forEach(node => {
-    node.classList.add('reveal-on-scroll');
-    observer.observe(node);
-  });
-})();
-</script>
 </body></html>

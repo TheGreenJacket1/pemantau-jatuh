@@ -70,8 +70,6 @@ class MesinDeteksi(AplikasiDeteksi):
         self._minta_reset = False
         self._minta_simulasi = False
         self._minta_terlewat = False
-        self.tampilkan_skeleton = (self.config_override.get("TAMPILKAN_SKELETON", config.TAMPILKAN_SKELETON)
-                                   if self.config_override is not None else config.TAMPILKAN_SKELETON)
         self._frame_terakhir = None
 
     # ---- siklus hidup -------------------------------------------------
@@ -251,9 +249,7 @@ class MesinDeteksi(AplikasiDeteksi):
         snap["verifier"] = self.verifier is not None
         snap["skeleton"] = self.tampilkan_skeleton
         t = time.monotonic()
-        snap["kalibrasi"] = {"aktif": self.kalibrasi.aktif, "sisa": round(self.kalibrasi.sisa(t), 1),
-                             "durasi": self.kalibrasi.durasi, "sampel": self.kalibrasi.jumlah(),
-                             "ada_hasil": self.kalibrasi.hasil is not None}
+        snap["kalibrasi"] = self.kalibrasi.status_ringkas(t)
         umur = time.time() - snap.get("diperbarui", 0.0)
         snap["umur_data"] = round(umur, 1)
         # "memantau" = sistem benar-benar sedang bisa mendeteksi jatuh. Jangan tampilkan AMAN jika tidak.
@@ -266,11 +262,12 @@ class MesinDeteksi(AplikasiDeteksi):
         orang = []
         for id_orang, item in sorted(self.pelacak.orang.items()):
             h, d = item.hasil_terakhir, item.detektor
+            terlihat = bool(getattr(item, "terlihat_sekarang", True) and h is not None)
             orang.append({
-                "id": id_orang, "status": d.status, "tingkat": TINGKAT.get(d.status, 0), "terlihat": h is not None,
-                "postur": None if h is None else ("TERBARING" if h.horizontal else "TEGAK"),
-                "sudut": None if h is None else round(h.sudut_torso, 1),
-                "rasio": None if h is None else round(h.rasio_aspek, 2),
+                "id": id_orang, "status": d.status, "tingkat": TINGKAT.get(d.status, 0), "terlihat": terlihat,
+                "postur": None if not terlihat else ("TERBARING" if h.horizontal else "TEGAK"),
+                "sudut": None if not terlihat else round(h.sudut_torso, 1),
+                "rasio": None if not terlihat else round(h.rasio_aspek, 2),
                 "turun": round(d.penurunan_terakhir, 2), "gerak": round(d.kecepatan_gerak, 2),
                 "sisa_timer": round(d.sisa_timer, 1), "pesan": d.pesan,
             })
@@ -304,8 +301,10 @@ class MesinDeteksi(AplikasiDeteksi):
         keluaran = self.pose.detect_for_video(mp_image, self._timestamp_ms_terakhir)
 
         daftar_hasil: List[HasilPose] = []
-        for lms in keluaran.pose_landmarks:
-            hasil = analisis_pose(lms, lebar, tinggi)
+        world_list = getattr(keluaran, "pose_world_landmarks", None) or []
+        for idx_pose, lms in enumerate(keluaran.pose_landmarks):
+            wlms = world_list[idx_pose] if idx_pose < len(world_list) else None
+            hasil = analisis_pose(lms, lebar, tinggi, world_landmark=wlms)
             if hasil is not None:
                 daftar_hasil.append(hasil)
 
@@ -329,7 +328,7 @@ class MesinDeteksi(AplikasiDeteksi):
             if self.pelacak.orang:
                 target = next(iter(self.pelacak.orang.values()))
             else:
-                target = OrangTerpantau(id_orang=0, waktu_terlihat=t)
+                target = OrangTerpantau(id_orang=0, terlihat_sekarang=False, waktu_terlihat=t)
                 self.pelacak.orang[0] = target
             target.detektor.paksa_jatuh()
             daftar_kejadian = [(i, j) for (i, j) in daftar_kejadian if i is not target]
@@ -365,7 +364,7 @@ class MesinDeteksi(AplikasiDeteksi):
     def _catat_jejak(self, t: float) -> None:
         for id_orang, item in self.pelacak.orang.items():
             h = item.hasil_terakhir
-            if h is None:
+            if not getattr(item, "terlihat_sekarang", True) or h is None:
                 continue
             d = item.detektor
             dq = self._jejak.setdefault(id_orang, deque())
@@ -396,7 +395,10 @@ class MesinDeteksi(AplikasiDeteksi):
                 del self._status_lalu[id_orang]
 
     def _kumpul_kalibrasi(self, t: float) -> None:
-        kandidat = [o for o in self.pelacak.orang.values() if o.hasil_terakhir is not None]
+        kandidat = [
+            o for o in self.pelacak.orang.values()
+            if getattr(o, "terlihat_sekarang", True) and o.hasil_terakhir is not None
+        ]
         if not kandidat:
             if t - self.kalibrasi.mulai_t >= self.kalibrasi.durasi:
                 self.kalibrasi.selesaikan_paksa()

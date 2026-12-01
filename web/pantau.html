@@ -139,7 +139,45 @@ main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--j
   .merek-lokasi{max-width:50vw}
   .panel-status .baris button{flex:1 1 40%}
 }
+/* Tambahan: aksesibilitas, toast, dialog, kontrol baru */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--tinta);color:#fff;padding:10px 16px;z-index:100;text-decoration:none;font-weight:600}
+.skip-link:focus{left:12px;top:12px}
+main:focus{outline:0}
+#notice{margin:0;min-height:0}
+#notice:not(:empty){position:fixed;left:50%;transform:translateX(-50%);bottom:20px;z-index:60;max-width:min(92vw,520px);
+  background:var(--tinta);color:#fff;padding:12px 18px;border-radius:var(--radius);font-size:.92rem;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#notice[data-tipe=error]:not(:empty){background:var(--bahaya)}
+.alat{margin-top:14px}
+.cek{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:.92rem;cursor:pointer}
+.cek input{width:20px;height:20px;min-height:0;accent-color:var(--aksen)}
+.keluar{background:none;border:0;border-bottom:1px solid transparent;min-height:0;padding:0 0 2px;font-size:.9rem;font-weight:600;color:var(--tinta);border-radius:0}
+.keluar:hover:not(:disabled){background:none;color:var(--tinta);border-bottom-color:var(--tinta)}
+dialog{border:1px solid var(--garis-tegas);border-radius:var(--radius);padding:24px;max-width:440px;width:calc(100% - 32px);background:var(--permukaan);color:var(--tinta)}
+dialog::backdrop{background:rgba(18,20,16,.45)}
+dialog h2{font-size:1.3rem;margin-bottom:8px}
+dialog p{color:var(--redam);font-size:.94rem;margin-bottom:18px}
+dialog .baris{justify-content:flex-end}
+#orang{margin-top:6px}
+.sub{font:650 .9rem/1.3 var(--sans);margin:18px 0 8px}
+dl.stat{display:grid;grid-template-columns:1fr auto;gap:0 16px;margin:0}
+dl.stat dt,dl.stat dd{padding:8px 0;border-top:1px solid var(--garis);margin:0;font-size:.9rem}
+dl.stat dt{color:var(--redam)}dl.stat dd{font-weight:650;font-variant-numeric:tabular-nums;text-align:right}
+dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
+.filter{gap:10px 16px}
+.filter label{display:flex;align-items:center;gap:8px;font-size:.88rem;font-weight:600}
+.filter select{width:auto;min-width:9em}
+.paging{justify-content:space-between;margin-top:14px}
+.tabel{width:100%;border-collapse:collapse;font-size:.88rem;margin:12px 0}
+.tabel caption{text-align:left;font-weight:650;padding-bottom:6px}
+.tabel th,.tabel td{padding:7px 8px;border-top:1px solid var(--garis);text-align:left}
+.tabel td.beda{font-weight:700;color:var(--aksen)}
+.peringatan{margin:8px 0 0;padding-left:1.1em;font-size:.86rem;color:var(--waspada)}
+.galat{color:var(--bahaya);font-weight:600}
+.desk{flex:1 1 100%;color:var(--redam);font-size:.82rem}
+#video-info{margin-top:10px}
 </style></head><body>
+<a href="#main-content" class="skip-link">Lewati ke konten utama</a>
 <header class="tapak">
 <div class="tapak-isi">
 <div class="merek"><span class="merek-nama"><a href="/pantau">Pemantau Jatuh</a></span><span class="merek-lokasi">Dashboard akun</span></div>
@@ -147,13 +185,15 @@ main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--j
 <a class="taut" href="/pantau" aria-current="page">Pemantauan</a>
 <a class="taut" href="/akun">Akun &amp; perangkat</a>
 <a class="taut" href="/panduan">Panduan</a>
+<button id="logout" type="button" class="keluar">Keluar akun</button>
 </nav>
 </div>
 </header>
 
-<main>
-<section class="panel-status">
-<div id="status">MEMUAT STATUS</div>
+<main id="main-content" tabindex="-1">
+<h1 class="sr-only">Pemantauan jatuh</h1>
+<section class="panel-status" aria-label="Status pemantauan">
+<div id="status" role="status" aria-live="assertive">MEMUAT STATUS</div>
 <p id="detail">Memeriksa mesin pemantauan.</p>
 <div class="baris">
 <button id="start" class="utama">Mulai pemantauan</button>
@@ -163,13 +203,20 @@ main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--j
 <button id="missed">Catat jatuh terlewat</button>
 <button id="reload">Muat ulang riwayat</button>
 </div>
+<div class="baris alat">
+<button id="alarm-toggle" type="button" aria-pressed="false">Alarm suara: mati</button>
+<button id="notif-toggle" type="button">Aktifkan notifikasi browser</button>
+<label class="cek"><input type="checkbox" id="skeleton" disabled> Tampilkan kerangka tubuh di video</label>
+</div>
+<p id="alarm-info" class="catatan" role="status"></p>
 <p id="notice" role="status" aria-live="polite"></p>
 </section>
 
 <div class="grid">
 <section class="kartu kartu-kamera">
 <h2>Kamera langsung</h2>
-<img id="video" alt="Stream kamera belum aktif">
+<img id="video" alt="Stream kamera belum aktif" data-active="0">
+<p id="video-info" class="catatan" role="status"></p>
 <p class="kosong">Kamera belum aktif. Mulai pemantauan setelah kamera terhubung.</p>
 <p class="catatan">Video hanya dapat diakses oleh akun yang memiliki kamera ini.</p>
 </section>
@@ -182,6 +229,8 @@ main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--j
 <li id="telegram">Telegram: belum dikonfigurasi</li>
 <li id="system">Status: berhenti</li>
 </ul>
+<h3 class="sub">Orang terdeteksi</h3>
+<ul id="orang" class="rincian" aria-live="polite"><li>Tidak ada orang terdeteksi.</li></ul>
 <p class="catatan"><a class="taut" href="/akun">Ubah konfigurasi kamera atau Telegram</a></p>
 </section>
 </div>
@@ -191,17 +240,28 @@ main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--j
 <h2>Riwayat kejadian</h2>
 <a class="taut" href="/api/monitor/ekspor.csv">Unduh riwayat CSV</a>
 </div>
-<div id="events" class="catatan">Belum ada data.</div>
+<div class="baris filter">
+<label>Jenis <select id="f-jenis"><option value="">Semua</option><option value="jatuh">Jatuh</option><option value="dibatalkan">Dibatalkan</option><option value="simulasi">Simulasi</option><option value="terlewat">Terlewat</option></select></label>
+<label>Label <select id="f-label"><option value="">Semua</option><option value="benar">Benar</option><option value="salah">Alarm salah</option></select></label>
+</div>
+<div id="events" class="catatan" aria-live="polite">Belum ada data.</div>
+<div class="baris paging"><button id="prev" type="button" disabled>Sebelumnya</button><span id="hal" class="catatan" aria-live="polite">Halaman 1</span><button id="next" type="button" disabled>Berikutnya</button></div>
+</section>
+
+<section class="kartu">
+<h2>Statistik sistem</h2>
+<div id="stat">Memuat statistik…</div>
 </section>
 
 <section class="kartu">
 <h2>Kalibrasi</h2>
 <p class="catatan">Rekam gerakan normal untuk mendapatkan usulan parameter khusus lingkungan kamera ini.</p>
-<p id="cal-info">Kalibrasi belum berjalan.</p>
+<p id="cal-info" aria-live="polite">Kalibrasi belum berjalan.</p>
+<div id="cal-hasil"></div>
 <div class="baris">
 <button id="cal-start">Mulai kalibrasi 30 detik</button>
 <button id="cal-stop">Batalkan kalibrasi</button>
-<button id="cal-apply" class="utama">Terapkan hasil</button>
+<button id="cal-apply" class="utama" disabled>Terapkan hasil</button>
 </div>
 </section>
 
@@ -209,76 +269,17 @@ main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--j
 <h2>Parameter deteksi</h2>
 <p class="catatan">Pengaturan ini hanya berlaku untuk akun ini. Perubahan diterapkan pada mesin yang sedang berjalan.</p>
 <div id="params">Memuat parameter…</div>
-<button id="saveparams" class="utama">Simpan parameter</button>
+<div class="baris" style="margin-top:20px"><button id="saveparams" class="utama" style="margin-top:0">Simpan parameter</button><button id="resetparams" type="button">Kembalikan ke bawaan</button></div>
 </section>
 </main>
-<script>
-const $=s=>document.querySelector(s),H={'X-Requested-With':'deteksi-jatuh','Content-Type':'application/json'};
-async function api(url,method='GET',body){const o={method,headers:H};if(body!==undefined)o.body=JSON.stringify(body);const r=await fetch(url,o);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Permintaan gagal');return d}
-function pesan(t){$('#notice').textContent=t}
-function status(s){
- const b=$('#status');let label='TIDAK MEMANTAU',kelas='';
- if(!s.jalan){label='MESIN BERHENTI';}
- else if(s.kalibrasi&&s.kalibrasi.aktif){label='KALIBRASI';kelas='warn';}
- else if(s.memantau){label=s.teks||'MEMANTAU';kelas=s.tingkat===2?'bad':s.tingkat===1?'warn':'ok';}
- else {label='MESIN AKTIF, KAMERA BELUM SIAP';}
- b.textContent=label;b.className=kelas;
- $('#detail').textContent=s.pesan_sistem||s.kamera||'Status mesin diperbarui.';
- $('#camera').textContent='Kamera: '+(s.kamera||'belum terhubung');
- $('#fps').textContent='FPS: '+(s.fps||0);
- $('#telegram').textContent='Telegram: '+(s.telegram?'aktif':'tidak dikonfigurasi');
- $('#system').textContent='Status: '+(s.jalan?'berjalan':'berhenti');
- $('#cal-info').textContent=s.kalibrasi&&s.kalibrasi.aktif?'Kalibrasi berlangsung: '+Math.ceil(s.kalibrasi.sisa)+' detik, '+s.kalibrasi.sampel+' sampel.':(s.kalibrasi&&s.kalibrasi.ada_hasil?'Hasil kalibrasi tersedia untuk diterapkan.':'Kalibrasi belum berjalan.');
- $('#video').style.display=s.jalan?'block':'none';
- if(s.jalan && $('#video').dataset.active!=='1'){ $('#video').src='/api/monitor/stream.mjpg';$('#video').dataset.active='1';}
- if(!s.jalan){$('#video').removeAttribute('src');$('#video').dataset.active='0';}
-}
-async function poll(){try{const s=await api('/api/monitor/status');status(s)}catch(e){$('#status').textContent='SERVER TIDAK TERHUBUNG';$('#status').className='bad';pesan(e.message)}}
-async function events(){try{const rows=await api('/api/monitor/kejadian?limit=30');const w=$('#events');w.replaceChildren();if(!rows.length){w.textContent='Belum ada kejadian.';return}
- for(const e of rows){const box=document.createElement('article');box.className='event';if(e.foto_url){const im=document.createElement('img');im.src=e.foto_url;im.alt='Foto bukti';box.append(im)}
- const info=document.createElement('div');const title=document.createElement('b');title.textContent=(e.jenis||'Kejadian').toUpperCase()+' #'+e.id;const when=document.createElement('div');when.className='muted';when.textContent=(e.waktu||'').replace('T',' ');const msg=document.createElement('div');msg.textContent=(e.pesan||'')+(e.label?' • Label: '+e.label:'')+(e.ditangani_waktu?' • Sudah ditangani':'');info.append(title,when,msg);
- const controls=document.createElement('div');controls.className='actions';
- const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;controls.append(b)};
- if(e.jenis==='jatuh'||e.jenis==='dibatalkan'){btn('Benar',()=>api('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'benar'}).then(events).catch(x=>pesan(x.message)));btn('Alarm salah',()=>api('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'salah'}).then(events).catch(x=>pesan(x.message)))}
- if(e.jenis==='jatuh'&&!e.ditangani_waktu)btn('Sudah ditangani',()=>api('/api/monitor/kejadian/'+e.id+'/ditangani','POST',{}).then(events).catch(x=>pesan(x.message)));
- btn('Hapus',()=>{if(confirm('Hapus kejadian ini beserta foto buktinya?'))api('/api/monitor/kejadian/'+e.id,'DELETE',{}).then(events).catch(x=>pesan(x.message))});
- info.append(controls);box.append(info);w.append(box)}
- }catch(e){$('#events').textContent=e.message}}
-async function action(url,method='POST'){try{await api(url,method,{});pesan('Perintah berhasil diproses.');await poll();await events()}catch(e){pesan(e.message)}}
-$('#start').onclick=()=>action('/api/monitor/mulai');
-$('#stop').onclick=()=>action('/api/monitor/berhenti');
-$('#reset').onclick=()=>action('/api/monitor/reset');
-$('#sim').onclick=()=>action('/api/monitor/simulasi');
-$('#missed').onclick=()=>{if(confirm('Catat kejadian jatuh nyata yang tidak terdeteksi?'))action('/api/monitor/catat-terlewat')};
-$('#cal-start').onclick=async()=>{try{await api('/api/monitor/kalibrasi/mulai','POST',{durasi:30});pesan('Kalibrasi dimulai.')}catch(e){pesan(e.message)}};
-$('#cal-stop').onclick=()=>action('/api/monitor/kalibrasi/batal');
-$('#cal-apply').onclick=async()=>{try{await api('/api/monitor/kalibrasi/terapkan','POST',{});await muatParameter();pesan('Hasil kalibrasi diterapkan.')}catch(e){pesan(e.message)}};
-$('#reload').onclick=events;
-async function muatParameter(){try{const data=await api('/api/monitor/pengaturan');const w=$('#params');w.replaceChildren();let group='';
- for(const p of data){if(p.kelompok!==group){group=p.kelompok;const h=document.createElement('h3');h.textContent=group;w.append(h)}
- const row=document.createElement('div');row.style.margin='10px 0';const label=document.createElement('label');label.textContent=p.label;const input=document.createElement('input');input.type='range';input.min=p.min;input.max=p.maks;input.step=p.langkah;input.value=p.nilai;input.dataset.key=p.kunci;
- const out=document.createElement('output');out.textContent=p.nilai+' '+p.satuan;input.oninput=()=>out.textContent=input.value+' '+p.satuan;row.append(label,input,out);w.append(row)}
- }catch(e){$('#params').textContent=e.message}}
-$('#saveparams').onclick=async()=>{try{const nilai={};document.querySelectorAll('#params input[data-key]').forEach(x=>nilai[x.dataset.key]=Number(x.value));await api('/api/monitor/pengaturan','POST',{nilai});pesan('Parameter deteksi akun tersimpan.')}catch(e){pesan(e.message)}};
-poll();events();muatParameter();setInterval(poll,1500);setInterval(events,10000);
-</script>
-<script>
-(() => {
-  const nodes = document.querySelectorAll('main .kartu, main .card');
-  if (!nodes.length || !('IntersectionObserver' in window) ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const observer = new IntersectionObserver((entries, instance) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        instance.unobserve(entry.target);
-      }
-    }
-  }, { threshold: 0.08 });
-  nodes.forEach(node => {
-    node.classList.add('reveal-on-scroll');
-    observer.observe(node);
-  });
-})();
-</script>
+<dialog id="konfirmasi" aria-labelledby="konf-judul">
+<h2 id="konf-judul">Konfirmasi</h2>
+<p id="konf-isi"></p>
+<form method="dialog" class="baris">
+<button value="batal" autofocus>Batal</button>
+<button id="konf-ya" value="ya" class="bahaya">Ya, lanjutkan</button>
+</form>
+</dialog>
+<script src="/aset/pantau-1.js"></script>
+<script src="/aset/pantau-2.js"></script>
 </body></html>

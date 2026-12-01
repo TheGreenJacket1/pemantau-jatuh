@@ -17,6 +17,7 @@ Tombol pintasan pada jendela video:
 
 import config  # harus paling awal: mengatur RTSP lewat TCP sebelum OpenCV dipakai
 
+import hashlib
 import logging
 import math
 import os
@@ -78,6 +79,36 @@ IDX_GERAK = (0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26)
 # Jika jarak waktu antar-frame yang diproses lebih besar dari ini (detik), riwayat gerak dibuang.
 JEDA_FRAME_TERLALU_BESAR = 1.0
 
+# Sambungan 33 titik BlazePose (dipakai bila atribut MediaPipe tidak tersedia).
+_KONEKSI_POSE_BAWAAN = (
+    (0, 1), (1, 2), (2, 3), (3, 7), (0, 4), (4, 5), (5, 6), (6, 8), (9, 10),
+    (11, 12), (11, 13), (13, 15), (15, 17), (15, 19), (15, 21), (17, 19),
+    (12, 14), (14, 16), (16, 18), (16, 20), (16, 22), (18, 20),
+    (11, 23), (12, 24), (23, 24), (23, 25), (24, 26), (25, 27), (26, 28),
+    (27, 29), (28, 30), (29, 31), (30, 32), (27, 31), (28, 32),
+)
+_CACHE_KONEKSI = None
+
+
+def _koneksi_pose():
+    """Ambil daftar pasangan indeks sendi untuk menggambar rangka (kompatibel MediaPipe 0.10.x)."""
+    global _CACHE_KONEKSI
+    if _CACHE_KONEKSI is not None:
+        return _CACHE_KONEKSI
+    try:
+        koneksi = mp_vision.PoseLandmarksConnections.POSE_LANDMARKS
+        _CACHE_KONEKSI = tuple((int(c.start), int(c.end)) for c in koneksi)
+        return _CACHE_KONEKSI
+    except AttributeError:
+        pass
+    try:
+        _CACHE_KONEKSI = tuple((int(a), int(b)) for a, b in mp.solutions.pose.POSE_CONNECTIONS)
+        return _CACHE_KONEKSI
+    except AttributeError:
+        pass
+    _CACHE_KONEKSI = _KONEKSI_POSE_BAWAAN
+    return _CACHE_KONEKSI
+
 
 # ----------------------------------------------------------------------------
 # 1. SUMBER VIDEO dengan auto-reconnect
@@ -120,6 +151,10 @@ class SumberVideo:
             self._interval = 1.0 / fps if fps and 1.0 < fps < 120.0 else 1.0 / 30.0
             self._jadwal = time.monotonic()
         else:
+            if isinstance(self.sumber, str) and not self.sumber.lower().startswith(
+                ("rtsp://", "rtsps://", "http://", "https://")
+            ):
+                raise RuntimeError(f"Sumber video lokal tidak ditemukan: {self.sumber}")
             self._thread = threading.Thread(target=self._loop_live, name="pembaca-video", daemon=True)
             self._thread.start()
 
@@ -267,21 +302,30 @@ class HasilPose:
     horizontal: bool
     titik_gerak: dict       # {indeks_landmark: (x, y)}
     landmark_mentah: object = None
+    panjang_torso: float = 0.0
+    sudut_3d: Optional[float] = None
+    kaki_terlihat: bool = False
 
 
 def _rata_rata(titik):
     return (sum(p[0] for p in titik) / len(titik), sum(p[1] for p in titik) / len(titik))
 
 
-def analisis_pose(daftar_landmark, lebar_frame: int, tinggi_frame: int) -> Optional[HasilPose]:
+def analisis_pose(daftar_landmark, lebar_frame: int, tinggi_frame: int, world_landmark=None) -> Optional[HasilPose]:
     """Ubah landmark MediaPipe menjadi ukuran postur. Return None jika titik kunci tidak terlihat."""
     lms = daftar_landmark
 
     def titik(idx, batas):
+        if idx >= len(lms):
+            return None
         lm = lms[idx]
         if lm.visibility < batas:
             return None
-        return (lm.x * lebar_frame, lm.y * tinggi_frame)
+        if not (-0.15 <= lm.x <= 1.15 and -0.15 <= lm.y <= 1.15):
+            return None
+        x = max(0.0, min(float(lebar_frame - 1), lm.x * lebar_frame))
+        y = max(0.0, min(float(tinggi_frame - 1), lm.y * tinggi_frame))
+        return (x, y)
 
     bahu = [p for p in (titik(i, config.VISIBILITAS_TITIK) for i in IDX_BAHU) if p is not None]
     pinggul = [p for p in (titik(i, config.VISIBILITAS_TITIK) for i in IDX_PINGGUL) if p is not None]
@@ -293,7 +337,12 @@ def analisis_pose(daftar_landmark, lebar_frame: int, tinggi_frame: int) -> Optio
     pusat_torso = _rata_rata([bahu_tengah, pinggul_tengah])
 
     # Bounding box dari semua titik yang cukup terlihat, ditambah sedikit ruang di tepi.
-    semua = [(lm.x * lebar_frame, lm.y * tinggi_frame) for lm in lms if lm.visibility >= config.VISIBILITAS_KOTAK]
+    semua = [
+        (max(0.0, min(float(lebar_frame - 1), lm.x * lebar_frame)),
+         max(0.0, min(float(tinggi_frame - 1), lm.y * tinggi_frame)))
+        for lm in lms
+        if lm.visibility >= config.VISIBILITAS_KOTAK and -0.15 <= lm.x <= 1.15 and -0.15 <= lm.y <= 1.15
+    ]
     if len(semua) < 4:
         return None
     xs = [p[0] for p in semua]
@@ -311,7 +360,25 @@ def analisis_pose(daftar_landmark, lebar_frame: int, tinggi_frame: int) -> Optio
     # Kemiringan garis tengah tubuh (titik tengah bahu ke titik tengah pinggul).
     dx = pinggul_tengah[0] - bahu_tengah[0]
     dy = pinggul_tengah[1] - bahu_tengah[1]
+    panjang_torso = math.hypot(dx, dy)
     sudut = math.degrees(math.atan2(abs(dx), abs(dy) + 1e-6))
+
+    sudut_3d = None
+    if world_landmark is not None and len(world_landmark) > 24:
+        w_bahu = [(world_landmark[i].x, world_landmark[i].y, world_landmark[i].z)
+                  for i in IDX_BAHU if i < len(lms) and lms[i].visibility >= config.VISIBILITAS_TITIK]
+        w_pinggul = [(world_landmark[i].x, world_landmark[i].y, world_landmark[i].z)
+                     for i in IDX_PINGGUL if i < len(lms) and lms[i].visibility >= config.VISIBILITAS_TITIK]
+        if w_bahu and w_pinggul:
+            wb = tuple(sum(p[k] for p in w_bahu) / len(w_bahu) for k in range(3))
+            wp = tuple(sum(p[k] for p in w_pinggul) / len(w_pinggul) for k in range(3))
+            wdx, wdy, wdz = wp[0] - wb[0], wp[1] - wb[1], wp[2] - wb[2]
+            sudut_3d = math.degrees(math.atan2(math.hypot(wdx, wdz), abs(wdy) + 1e-6))
+
+    kaki_terlihat = any(
+        idx < len(lms) and lms[idx].visibility >= config.VISIBILITAS_KOTAK
+        for idx in (25, 26, 27, 28)
+    )
 
     horizontal = (
         sudut >= config.SUDUT_HORIZONTAL
@@ -336,6 +403,9 @@ def analisis_pose(daftar_landmark, lebar_frame: int, tinggi_frame: int) -> Optio
         horizontal=horizontal,
         titik_gerak=titik_gerak,
         landmark_mentah=daftar_landmark,
+        panjang_torso=panjang_torso,
+        sudut_3d=sudut_3d,
+        kaki_terlihat=kaki_terlihat,
     )
 
 
@@ -365,6 +435,7 @@ class DetektorJatuh:
         self.kecepatan_gerak = 0.0
 
         self._riwayat_y = deque()
+        self._buf_y = deque(maxlen=3)
         self._waktu_penurunan: Optional[float] = None
         self._titik_lalu = None
         self._waktu_lalu: Optional[float] = None
@@ -387,10 +458,17 @@ class DetektorJatuh:
             # Ada celah waktu besar (misal koneksi putus): data lama tidak lagi relevan.
             self._titik_lalu = None
             self._riwayat_y.clear()
+            self._buf_y.clear()
             dt = None
 
         self._waktu_pose_terakhir = t
         self._perbarui_tinggi_acuan(hasil)
+        if not hasil.horizontal and hasil.sudut_3d is not None and self.tinggi_acuan:
+            # Deteksi jatuh ke arah sumbu kamera (foreshortening 2D): sudut 3D miring dan proyeksi tubuh memendek tajam.
+            if (hasil.sudut_3d >= max(config.SUDUT_HORIZONTAL, 68.0)
+                    and hasil.tinggi < 0.55 * self.tinggi_acuan
+                    and 0.0 < hasil.panjang_torso < 0.16 * self.tinggi_acuan):
+                hasil.horizontal = True
         self._hitung_gerak(hasil, dt)
         self._deteksi_penurunan(hasil, t)
         self._waktu_lalu = t
@@ -413,11 +491,14 @@ class DetektorJatuh:
             self.tinggi_acuan = hasil.tinggi
         elif hasil.tinggi > self.tinggi_acuan:
             self.tinggi_acuan = 0.7 * self.tinggi_acuan + 0.3 * hasil.tinggi
+        elif hasil.kaki_terlihat and hasil.sudut_torso < 20.0:
+            # Berdiri penuh menjauh dari kamera: adaptasi lebih cepat tanpa mengecil saat jongkok/tertutup meja.
+            self.tinggi_acuan = 0.96 * self.tinggi_acuan + 0.04 * hasil.tinggi
         else:
             self.tinggi_acuan = 0.995 * self.tinggi_acuan + 0.005 * hasil.tinggi
 
     def _hitung_gerak(self, hasil: HasilPose, dt: Optional[float]) -> None:
-        """Kecepatan gerak sendi dalam satuan tinggi-tubuh per detik (rata-rata 3 sendi tercepat)."""
+        """Kecepatan gerak sendi dalam satuan tinggi-tubuh per detik (rata-rata hingga 3 sendi tercepat)."""
         titik = hasil.titik_gerak
         if self._titik_lalu is not None and dt and dt > 0.005 and self.tinggi_acuan:
             jarak = []
@@ -425,15 +506,19 @@ class DetektorJatuh:
                 if idx in self._titik_lalu:
                     px, py = self._titik_lalu[idx]
                     jarak.append(math.hypot(x - px, y - py))
-            if len(jarak) >= 3:
+            if jarak:
                 tercepat = sorted(jarak, reverse=True)[:3]
                 kecepatan = (sum(tercepat) / len(tercepat)) / self.tinggi_acuan / dt
                 self.kecepatan_gerak = 0.5 * self.kecepatan_gerak + 0.5 * kecepatan
+            else:
+                self.kecepatan_gerak *= 0.5
         self._titik_lalu = titik
 
     def _deteksi_penurunan(self, hasil: HasilPose, t: float) -> None:
         """Tandai jika titik tengah torso turun cepat dalam jendela waktu singkat."""
-        y = hasil.pusat_torso[1]
+        self._buf_y.append(hasil.pusat_torso[1])
+        # Median 3-frame meredam lonjakan 1-frame dari MediaPipe tanpa menambah jeda nyata.
+        y = sorted(self._buf_y)[len(self._buf_y) // 2]
         self._riwayat_y.append((t, y))
         while self._riwayat_y and t - self._riwayat_y[0][0] > config.JENDELA_PENURUNAN:
             self._riwayat_y.popleft()
@@ -527,6 +612,7 @@ class DetektorJatuh:
         self._gerak_terakumulasi = 0.0
         self._waktu_penurunan = None
         self._riwayat_y.clear()
+        self._buf_y.clear()
 
     def _pose_hilang(self, t: float) -> bool:
         """Dipanggil saat tidak ada orang terdeteksi pada frame ini."""
@@ -546,8 +632,10 @@ class DetektorJatuh:
         if hilang > config.BATAS_POSE_HILANG:
             self.status = STATUS_AMAN
             self.pesan = "Tidak ada orang terdeteksi"
+            self.kecepatan_gerak = 0.0
             self._waktu_penurunan = None
             self._riwayat_y.clear()
+            self._buf_y.clear()
         return False
 
 
@@ -557,6 +645,7 @@ class OrangTerpantau:
     id_orang: int
     detektor: DetektorJatuh = field(default_factory=DetektorJatuh)
     hasil_terakhir: Optional[HasilPose] = None
+    terlihat_sekarang: bool = True
     waktu_terlihat: float = 0.0
     waktu_notif_terakhir: float = -1e9
 
@@ -608,15 +697,16 @@ class PelacakMultiOrang:
             item = self.orang[id_orang]
             hasil = daftar_hasil[idx]
             item.hasil_terakhir = hasil
+            item.terlihat_sekarang = True
             item.waktu_terlihat = t
             if item.detektor.perbarui(hasil, t):
                 baru_jatuh.append(item)
 
-        # 2. Orang lama yang tidak terdeteksi di frame ini
+        # 2. Orang lama yang tidak terdeteksi di frame ini (pertahankan hasil_terakhir agar kedipan 1 frame tidak reset ID)
         id_hapus = []
         for id_orang, item in self.orang.items():
             if id_orang not in id_terpakai:
-                item.hasil_terakhir = None
+                item.terlihat_sekarang = False
                 item.detektor.perbarui(None, t)
                 if (t - item.waktu_terlihat) > (config.BATAS_POSE_HILANG * 2) and item.detektor.status != STATUS_JATUH:
                     id_hapus.append(id_orang)
@@ -630,6 +720,7 @@ class PelacakMultiOrang:
             item = OrangTerpantau(
                 id_orang=self._id_berikutnya,
                 hasil_terakhir=hasil,
+                terlihat_sekarang=True,
                 waktu_terlihat=t,
             )
             self._id_berikutnya += 1
@@ -667,9 +758,10 @@ def gambar_hud(frame, pelacak: PelacakMultiOrang, *, fps: float,
     font = cv2.FONT_HERSHEY_SIMPLEX
 
     jumlah_terlihat = 0
+    koneksi_pose = _koneksi_pose() if tampilkan_skeleton else ()
     for item in pelacak.orang.values():
         hasil = item.hasil_terakhir
-        if hasil is None:
+        if not getattr(item, "terlihat_sekarang", True) or hasil is None:
             continue
         jumlah_terlihat += 1
         det = item.detektor
@@ -677,7 +769,7 @@ def gambar_hud(frame, pelacak: PelacakMultiOrang, *, fps: float,
 
         if tampilkan_skeleton and hasil.landmark_mentah is not None:
             lms = hasil.landmark_mentah
-            for a, b in mp.solutions.pose.POSE_CONNECTIONS:
+            for a, b in koneksi_pose:
                 if a < len(lms) and b < len(lms):
                     if lms[a].visibility >= config.VISIBILITAS_KOTAK and lms[b].visibility >= config.VISIBILITAS_KOTAK:
                         pt1 = (int(lms[a].x * lebar), int(lms[a].y * tinggi))
@@ -741,7 +833,7 @@ def gambar_hud(frame, pelacak: PelacakMultiOrang, *, fps: float,
         cv2.rectangle(frame, (0, 0), (lebar - 1, tinggi - 1), (0, 0, 255), 8)
 
     # Data teknis orang utama (membantu kalibrasi) dan petunjuk tombol
-    if utama is not None and utama.hasil_terakhir is not None:
+    if utama is not None and getattr(utama, "terlihat_sekarang", True) and utama.hasil_terakhir is not None:
         h = utama.hasil_terakhir
         d = utama.detektor
         data = (f"[ID {utama.id_orang}] Sudut: {h.sudut_torso:3.0f} deg | Rasio L/T: {h.rasio_aspek:.2f} | "
@@ -797,17 +889,41 @@ class AplikasiDeteksi:
         self._minta_simulasi = False
         self._jendela_pernah_tampil = False
 
+    # SHA-256 model resmi MediaPipe. URL "latest" bisa berubah di sisi Google; bila hash berubah dan Anda
+    # sudah memverifikasi model baru, isi env MODEL_SHA256_<LITE|FULL|HEAVY> dengan hash baru.
+    _MODEL_SHA256 = {
+        "full": "4eaa5eb7a98365221087693fcc286334cf0858e2eb6e15b506aa4a7ecdcec4ad",
+    }
+    _MODEL_MAKS_BYTE = 100 * 1024 * 1024
+
+    @staticmethod
+    def _sha256_file(path) -> str:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for blok in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(blok)
+        return h.hexdigest()
+
+    def _hash_diharapkan(self, varian: str) -> Optional[str]:
+        nilai = os.getenv(f"MODEL_SHA256_{varian.upper()}", "").strip().lower()
+        return nilai or self._MODEL_SHA256.get(varian)
+
     def _siapkan_model_pose(self) -> bytes:
-        """Pastikan file model PoseLandmarker (.task) valid dan baca sebagai bytes (aman untuk Windows)."""
+        """Pastikan file model PoseLandmarker (.task) valid dan terverifikasi SHA-256, lalu baca sebagai bytes."""
         varian = {0: "lite", 1: "full", 2: "heavy"}.get(config.MODEL_COMPLEXITY, "full")
         nama_file = f"pose_landmarker_{varian}.task"
         os.makedirs(config.FOLDER_MODEL, exist_ok=True)
         path_model = config.FOLDER_MODEL / nama_file
+        harapan = self._hash_diharapkan(varian)
 
-        # Hapus file jika ukurannya terlalu kecil (tanda unduhan sebelumnya korup/terputus)
-        if path_model.is_file() and path_model.stat().st_size < 1_000_000:
-            log.warning("File model %s tidak utuh, mengunduh ulang...", nama_file)
-            path_model.unlink()
+        # Hapus file jika ukurannya terlalu kecil atau hash-nya tidak cocok (unduhan korup / dirusak)
+        if path_model.is_file():
+            if path_model.stat().st_size < 1_000_000:
+                log.warning("File model %s tidak utuh, mengunduh ulang...", nama_file)
+                path_model.unlink()
+            elif harapan and self._sha256_file(path_model) != harapan:
+                log.warning("Hash file model %s tidak cocok, mengunduh ulang...", nama_file)
+                path_model.unlink()
 
         if not path_model.is_file():
             url = (f"https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
@@ -815,16 +931,35 @@ class AplikasiDeteksi:
             path_tmp = path_model.with_suffix(".tmp")
             log.info("Mengunduh model multi-pose (%s) satu kali...", nama_file)
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=60) as resp, open(path_tmp, "wb") as out:
-                out.write(resp.read())
-            if path_tmp.stat().st_size < 1_000_000:
+            h = hashlib.sha256()
+            total = 0
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp, open(path_tmp, "wb") as out:
+                    while True:
+                        blok = resp.read(1024 * 1024)
+                        if not blok:
+                            break
+                        total += len(blok)
+                        if total > self._MODEL_MAKS_BYTE:
+                            raise RuntimeError("Unduhan model melebihi batas ukuran wajar.")
+                        h.update(blok)
+                        out.write(blok)
+                if total < 1_000_000:
+                    raise RuntimeError("Ukuran file model yang diunduh tidak valid.")
+                if harapan and h.hexdigest() != harapan:
+                    raise RuntimeError(
+                        f"SHA-256 model tidak cocok (didapat {h.hexdigest()}). Unduhan ditolak; bila model "
+                        f"upstream memang diperbarui, set env MODEL_SHA256_{varian.upper()}.")
+            except BaseException:
                 path_tmp.unlink(missing_ok=True)
-                raise RuntimeError("Ukuran file model yang diunduh tidak valid.")
+                raise
             os.replace(path_tmp, path_model)
             log.info("Model berhasil disimpan di: %s", path_model)
+        if not harapan:
+            log.warning("Tidak ada SHA-256 acuan untuk model %s (hash saat ini %s). Isi env MODEL_SHA256_%s "
+                        "agar integritas diverifikasi.", varian, self._sha256_file(path_model), varian.upper())
 
         return path_model.read_bytes()
-
     # --- siklus hidup ---
     def jalankan(self) -> None:
         self._cetak_info_awal()
@@ -969,8 +1104,10 @@ class AplikasiDeteksi:
         keluaran = self.pose.detect_for_video(mp_image, self._timestamp_ms_terakhir)
 
         daftar_hasil: List[HasilPose] = []
-        for lms in keluaran.pose_landmarks:
-            hasil = analisis_pose(lms, lebar, tinggi)
+        world_list = getattr(keluaran, "pose_world_landmarks", None) or []
+        for idx_pose, lms in enumerate(keluaran.pose_landmarks):
+            wlms = world_list[idx_pose] if idx_pose < len(world_list) else None
+            hasil = analisis_pose(lms, lebar, tinggi, world_landmark=wlms)
             if hasil is not None:
                 daftar_hasil.append(hasil)
 
@@ -981,7 +1118,7 @@ class AplikasiDeteksi:
             if self.pelacak.orang:
                 target = next(iter(self.pelacak.orang.values()))
             else:
-                target = OrangTerpantau(id_orang=0, waktu_terlihat=t)
+                target = OrangTerpantau(id_orang=0, terlihat_sekarang=False, waktu_terlihat=t)
                 self.pelacak.orang[0] = target
             target.detektor.paksa_jatuh()
             if target not in daftar_jatuh_baru:
@@ -1027,7 +1164,8 @@ class AplikasiDeteksi:
     @staticmethod
     def _simpan_foto(frame, waktu: datetime) -> Optional[str]:
         """Simpan frame kejadian ke captures/. Memakai imencode agar aman untuk path non-ASCII (Windows)."""
-        nama = f"jatuh_{waktu.strftime('%Y%m%d_%H%M%S')}.jpg"
+        os.makedirs(config.FOLDER_CAPTURE, exist_ok=True)
+        nama = f"jatuh_{waktu.strftime('%Y%m%d_%H%M%S_%f')}.jpg"
         path = os.path.join(str(config.FOLDER_CAPTURE), nama)
         try:
             ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 90])

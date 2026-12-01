@@ -69,7 +69,15 @@ class TelegramNotifier:
         try:
             self._antrean.put(None, timeout=1.0)
         except queue.Full:
-            return
+            while not self._antrean.empty():
+                try:
+                    self._antrean.get_nowait()
+                except queue.Empty:
+                    break
+            try:
+                self._antrean.put_nowait(None)
+            except queue.Full:
+                return
         self._thread.join(timeout=tunggu)
 
     # ------------------------------------------------------------------

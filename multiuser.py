@@ -44,6 +44,7 @@ class KameraIn(BaseModel):
     url: str = Field(min_length=1, max_length=300)
     username: str = Field(default="", max_length=128)
     password: str = Field(default="", max_length=256)
+    hapus_password: bool = False
 
 
 class TelegramIn(BaseModel):
@@ -65,6 +66,7 @@ class PenyimpananPengguna:
         self.kunci = threading.RLock()
         self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=15)
         self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA busy_timeout=5000")
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA journal_mode=WAL")
         self.crypto = muat_kripto(getattr(config, "KUNCI_ENKRIPSI", ""),
@@ -98,6 +100,8 @@ class PenyimpananPengguna:
             raise ValueError("Username harus 3–32 karakter: huruf, angka, titik, garis bawah, atau tanda hubung.")
         if not _email.fullmatch(email):
             raise ValueError("Format email tidak valid.")
+        if not password or not password.strip():
+            raise ValueError("Kata sandi tidak boleh hanya berisi spasi.")
         salt, digest = _hash_password(password)
         with self.kunci:
             try:
@@ -185,20 +189,38 @@ class PenyimpananPengguna:
             self.db.close()
 
 
+# Batas gagal-daftar untuk SEMUA IP sekaligus: membatasi enumerasi akun lewat banyak IP/proxy.
+BATAS_DAFTAR_GLOBAL = 60
+
+
 def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
     path = Path(getattr(config, "FOLDER_DATA", Path(__file__).parent / "data")) / "pengguna.db"
     store = PenyimpananPengguna(path)
     gagal = defaultdict(deque)
     gagal_nama = defaultdict(deque)
+    gagal_daftar = defaultdict(deque)
+    aksi_jaringan = {}
+    deteksi_berjalan = set()
     lock = threading.Lock()
     JENDELA = 300
     BATAS_IP = 5
     BATAS_NAMA = 10
+    BATAS_DAFTAR_IP = 10
     MAKS_KUNCI = 5000
 
     def _kedaluwarsa(q, sekarang):
         while q and sekarang - q[0] > JENDELA:
             q.popleft()
+
+    def _pangkas_kamus(sekarang):
+        for d in (gagal, gagal_nama, gagal_daftar):
+            if len(d) <= MAKS_KUNCI:
+                continue
+            for k in [k for k, v in list(d.items()) if not v or sekarang - v[-1] > JENDELA]:
+                d.pop(k, None)
+            while len(d) > MAKS_KUNCI:
+                tertua = min(d, key=lambda k: d[k][-1] if d[k] else 0.0)
+                d.pop(tertua, None)
 
     def _terlalu_sering(ip: str, nama: str) -> bool:
         sekarang = time.time()
@@ -215,15 +237,24 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
         with lock:
             for q in (gagal[ip], gagal_nama[nama]):
                 q.append(sekarang)
-            if len(gagal) + len(gagal_nama) > MAKS_KUNCI:
-                for d in (gagal, gagal_nama):
-                    for k in [k for k, v in d.items() if not v or sekarang - v[-1] > JENDELA]:
-                        d.pop(k, None)
+            _pangkas_kamus(sekarang)
 
     def _lupakan(ip: str, nama: str) -> None:
         with lock:
             gagal.pop(ip, None)
             gagal_nama.pop(nama, None)
+
+    def _batas_jaringan(uid: int, kunci: str, jeda: float) -> None:
+        sekarang = time.monotonic()
+        with lock:
+            terakhir = aksi_jaringan.get((uid, kunci), -1e9)
+            if sekarang - terakhir < jeda:
+                raise HTTPException(429, f"Tunggu {max(1, int(round(jeda - (sekarang - terakhir))))} detik sebelum mengulang.")
+            aksi_jaringan[(uid, kunci)] = sekarang
+            if len(aksi_jaringan) > MAKS_KUNCI:
+                batas_lama = sekarang - 300
+                for k in [k for k, v in list(aksi_jaringan.items()) if v < batas_lama]:
+                    aksi_jaringan.pop(k, None)
 
     def wajib_aksi(request: Request):
         user = wajib_login(request)
@@ -249,16 +280,24 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
         if request.headers.get("x-requested-with") != CSRF:
             raise HTTPException(403, "Permintaan ditolak.")
         ip = request.client.host if request.client else "?"
+        sekarang = time.time()
         with lock:
-            q = gagal[ip]
-            while q and time.time() - q[0] > 300: q.popleft()
-            if len(q) >= 10: raise HTTPException(429, "Terlalu banyak percobaan. Coba lagi 5 menit.")
+            q = gagal_daftar[ip]
+            _kedaluwarsa(q, sekarang)
+            qg = gagal_daftar['*global*']
+            _kedaluwarsa(qg, sekarang)
+            if len(q) >= BATAS_DAFTAR_IP or len(qg) >= BATAS_DAFTAR_GLOBAL:
+                raise HTTPException(429, "Terlalu banyak percobaan. Coba lagi 5 menit.")
         try:
             uid = store.daftar(data.username, data.email, data.password)
         except ValueError as e:
-            with lock: gagal[ip].append(time.time())
+            with lock:
+                gagal_daftar[ip].append(time.time())
+                gagal_daftar['*global*'].append(time.time())
+                _pangkas_kamus(time.time())
             raise HTTPException(409, str(e))
-        with lock: gagal.pop(ip, None)
+        with lock:
+            gagal_daftar.pop(ip, None)
         token = store.buat_sesi(uid)
         response.set_cookie(COOKIE, token, max_age=UMUR_SESI, httponly=True, samesite="strict",
                             secure=bool(request.url.scheme == "https"), path="/")
@@ -303,16 +342,17 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
     @app.put("/api/akun/konfigurasi/kamera")
     def simpan_kamera(data: KameraIn, user=Depends(wajib_aksi)):
         try:
-            keamanan_url.validasi_alamat(data.url)
+            alamat = keamanan_url.validasi_alamat(data.url)
         except keamanan_url.URLTidakAman as e:
             raise HTTPException(422, str(e))
         lama = store.konfigurasi(user["id"])
-        store.simpan(user["id"], kamera_url=data.url.strip(),
-                     kamera_username=data.username.strip() or lama["kamera_username"],
-                     kamera_password=data.password or lama["kamera_password"])
+        sandi_baru = "" if data.hapus_password else (data.password or lama["kamera_password"])
+        store.simpan(user["id"], kamera_url=alamat.basis,
+                     kamera_username=data.username.strip(),
+                     kamera_password=sandi_baru)
         monitor = getattr(app.state, "pengelola_monitor", None)
         if monitor: monitor.berhenti(user["id"])
-        return {"ok": True, "kamera_url": data.url.strip()}
+        return {"ok": True, "kamera_url": alamat.basis}
 
     @app.delete("/api/akun/konfigurasi/kamera")
     def hapus_kamera(user=Depends(wajib_aksi)):
@@ -348,26 +388,37 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
 
     @app.post("/api/akun/kamera/deteksi")
     def deteksi_kamera(user=Depends(wajib_aksi)):
-        c = store.konfigurasi(user["id"])
-        port = 8080
-        if c.get("kamera_url"):
-            try:
-                port = keamanan_url.urai_url(c["kamera_url"]).port
-            except keamanan_url.URLTidakAman:
-                pass
+        uid = user["id"]
+        _batas_jaringan(uid, "deteksi", 3.0)
+        with lock:
+            if uid in deteksi_berjalan:
+                raise HTTPException(429, "Pemindaian kamera masih berlangsung.")
+            deteksi_berjalan.add(uid)
         try:
-            url = keamanan_url.deteksi_kamera_otomatis(port, user=c.get("kamera_username") or None,
-                                                       sandi=c.get("kamera_password") or None)
-        except keamanan_url.GagalKamera as e:
-            raise HTTPException(404, str(e))
-        store.simpan(user["id"], kamera_url=url)
-        monitor = getattr(app.state, "pengelola_monitor", None)
-        if monitor:
-            monitor.berhenti(user["id"])
-        return {"ok": True, "kamera_url": url, "pesan": "Kamera ditemukan dan alamatnya disimpan otomatis."}
+            c = store.konfigurasi(uid)
+            port = 8080
+            if c.get("kamera_url"):
+                try:
+                    port = keamanan_url.urai_url(c["kamera_url"]).port
+                except keamanan_url.URLTidakAman:
+                    pass
+            try:
+                url = keamanan_url.deteksi_kamera_otomatis(port, user=c.get("kamera_username") or None,
+                                                           sandi=c.get("kamera_password") or None)
+            except keamanan_url.GagalKamera as e:
+                raise HTTPException(404, str(e))
+            store.simpan(uid, kamera_url=url)
+            monitor = getattr(app.state, "pengelola_monitor", None)
+            if monitor:
+                monitor.berhenti(uid)
+            return {"ok": True, "kamera_url": url, "pesan": "Kamera ditemukan dan alamatnya disimpan otomatis."}
+        finally:
+            with lock:
+                deteksi_berjalan.discard(uid)
 
     @app.post("/api/akun/kamera/uji")
     def uji_kamera(user=Depends(wajib_aksi)):
+        _batas_jaringan(user["id"], "uji_kamera", 1.0)
         c = store.konfigurasi(user["id"])
         if not c["kamera_url"]: raise HTTPException(409, "Simpan alamat kamera terlebih dahulu.")
         try:
@@ -382,6 +433,7 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
 
     @app.post("/api/akun/telegram/uji")
     def uji_telegram(user=Depends(wajib_aksi)):
+        _batas_jaringan(user["id"], "uji_telegram", 2.0)
         c = store.konfigurasi(user["id"])
         token, chat = c["telegram_token"], c["telegram_chat_id"]
         if not token or not chat: raise HTTPException(409, "Simpan Token dan Chat ID Telegram terlebih dahulu.")
