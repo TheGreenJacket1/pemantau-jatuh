@@ -209,6 +209,7 @@ dialog .baris{justify-content:flex-end}
 <label class="sakelar"><input type="checkbox" id="suara" checked> Bunyi alarm</label>
 <span id="audio-info" role="status"></span>
 <a class="taut" href="/akun">Akun &amp; perangkat</a>
+<a class="taut" href="/panduan">Panduan</a>
 <button id="keluar">Keluar</button>
 </div>
 </div>
@@ -225,10 +226,10 @@ dialog .baris{justify-content:flex-end}
 
 <nav class="tabnav" aria-label="Bagian dashboard">
 <div class="tabnav-isi" role="tablist">
-<button role="tab" data-tab="pantau" aria-selected="true">Pantau</button>
+<button role="tab" data-tab="pantau" aria-selected="true">Pemantauan</button>
 <button role="tab" data-tab="riwayat" aria-selected="false">Riwayat</button>
 <button role="tab" data-tab="pengaturan" aria-selected="false">Pengaturan</button>
-<button role="tab" data-tab="data" aria-selected="false">Data</button>
+<button role="tab" data-tab="data" aria-selected="false">Statistik</button>
 </div>
 </nav>
 
@@ -270,12 +271,12 @@ dialog .baris{justify-content:flex-end}
 <div class="kartu">
 <div class="kartu-kepala">
 <h2>Riwayat kejadian</h2>
-<div class="baris">
-<select id="f-jenis" aria-label="Jenis"><option value="">Semua jenis</option><option value="jatuh">Alarm jatuh</option>
-<option value="dibatalkan">Hampir alarm (dibatalkan)</option><option value="terlewat">Jatuh terlewat</option><option value="simulasi">Simulasi</option></select>
-<select id="f-label" aria-label="Penilaian"><option value="">Semua penilaian</option><option value="belum">Belum dinilai</option>
-<option value="benar">Benar</option><option value="salah">Alarm salah</option></select>
-<button id="f-muat">Muat ulang</button>
+<div class="baris filter" aria-label="Filter riwayat">
+<label for="f-jenis">Jenis kejadian<select id="f-jenis"><option value="">Semua jenis</option><option value="jatuh">Alarm jatuh</option>
+<option value="dibatalkan">Hampir alarm</option><option value="terlewat">Jatuh terlewat</option><option value="simulasi">Simulasi</option></select></label>
+<label for="f-label">Penilaian<select id="f-label"><option value="">Semua penilaian</option><option value="belum">Belum dinilai</option>
+<option value="benar">Benar</option><option value="salah">Alarm salah</option></select></label>
+<button id="f-muat" type="button">Muat ulang riwayat</button>
 </div>
 </div>
 <div id="daftar"></div>

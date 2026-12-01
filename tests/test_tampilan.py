@@ -41,3 +41,10 @@ def test_aset_mengikuti_tampilan_dan_jatuh_ke_klasik(klien):
     assert ramah.status_code == 200 and ramah.content != klasik.content
     assert klien.get("/aset/index-2.js").status_code == 200          # tidak ada di web_ramah: jatuh ke web/
     assert klien.get("/aset/tampilan.css").status_code == 200
+
+
+def test_pilihan_tampilan_mudah_ditemukan_di_header(klien):
+    html = klien.get("/akun").text
+    assert html.index('class="pilih-tampilan"') < html.index("</header>")
+    assert 'aria-current="page"' in html
+    assert "Pakai Ramah lansia" in html

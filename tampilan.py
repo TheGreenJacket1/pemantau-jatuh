@@ -1,13 +1,4 @@
-"""tampilan.py: pilihan tampilan dashboard.
-
-Dua tampilan tersedia dan pengguna bebas memilih:
-  - "klasik" (bawaan): folder web/
-  - "ramah"  (ramah lansia: huruf besar, kontras tinggi): folder web_ramah/
-
-web_ramah/ hanya berisi berkas yang BERBEDA dari web/. Berkas yang tidak ada di web_ramah/
-(mis. index-2.js) otomatis diambil dari web/. Pilihan disimpan di cookie "tampilan".
-Tanpa JavaScript inline, sesuai CSP: saklar berupa tautan biasa ke /tampilan.
-"""
+""""Pilihan tampilan dashboard dan pemilihan aset sesuai cookie."""
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
@@ -18,12 +9,10 @@ from fastapi.responses import RedirectResponse
 DASAR = Path(__file__).resolve().parent
 DIR_KLASIK = DASAR / "web"
 DIR_RAMAH = DASAR / "web_ramah"
-
 COOKIE = "tampilan"
 BAWAAN = "klasik"
 PILIHAN = {"klasik": "Klasik", "ramah": "Ramah lansia"}
 UMUR_COOKIE = 365 * 24 * 3600
-# Daftar putih tujuan kembali: mencegah open redirect lewat parameter "kembali".
 HALAMAN_AMAN = frozenset({"/", "/akun", "/pantau", "/panduan"})
 
 
@@ -37,9 +26,8 @@ def _dir(m: str) -> Path:
 
 
 def cari_aset(request: Request, nama: str) -> Optional[Path]:
-    """Aset dari folder tampilan terpilih; bila tidak ada, jatuh ke folder klasik (aset bersama)."""
+    """Cari aset pada mode aktif; aset bersama memakai folder klasik sebagai sumber."""
     m = mode(request)
-    # Aset khusus tampilan ramah tidak boleh bocor melalui fallback tampilan klasik.
     if m != "ramah" and nama in {"ramah.css", "ramah.js"}:
         return None
     for folder in (_dir(m), DIR_KLASIK):
@@ -54,10 +42,10 @@ def _saklar(m: str, path: str) -> str:
     bagian = []
     for kode, label in PILIHAN.items():
         if kode == m:
-            bagian.append(f'<span class="pt-aktif" aria-current="true">{label} (dipakai)</span>')
+            bagian.append(f'<span class="pt-aktif" aria-current="page">{label} (dipakai)</span>')
         else:
-            bagian.append(f'<a class="pt-tautan" href="/tampilan?pilih={kode}&amp;kembali={kembali}">Ganti ke {label}</a>')
-    return ('<nav class="pilih-tampilan" aria-label="Pilihan tampilan"><span class="pt-judul">Tampilan:</span> '
+            bagian.append(f'<a class="pt-tautan" href="/tampilan?pilih={kode}&amp;kembali={kembali}">Pakai {label}</a>')
+    return ('<nav class="pilih-tampilan" aria-label="Pilihan tampilan"><span class="pt-judul">Tampilan</span> '
             + " ".join(bagian) + "</nav>\n")
 
 
@@ -69,9 +57,17 @@ def baca_html(request: Request, nama: str) -> str:
     html = berkas.read_text(encoding="utf-8")
     if "</head>" in html:
         html = html.replace("</head>", '<link rel="stylesheet" href="/aset/tampilan.css">\n</head>', 1)
-    i = html.rfind("</body>")
-    if i != -1:
-        html = html[:i] + _saklar(m, request.url.path) + html[i:]
+    saklar = _saklar(m, request.url.path)
+    if "</header>" in html:
+        html = html.replace("</header>", saklar + "</header>", 1)
+    else:
+        i = html.find("<main")
+        if i != -1:
+            html = html[:i] + saklar + html[i:]
+        else:
+            i = html.rfind("</body>")
+            if i != -1:
+                html = html[:i] + saklar + html[i:]
     return html
 
 

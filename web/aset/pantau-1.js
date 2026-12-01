@@ -158,6 +158,7 @@ async function statistik(){
   }catch(e){if(!(e instanceof SesiBerakhir))$('#stat').textContent=e.message}}
 
 /* ---------- riwayat kejadian ---------- */
+const NAMA_JENIS={jatuh:'Alarm jatuh',dibatalkan:'Hampir alarm',simulasi:'Simulasi',terlewat:'Jatuh terlewat'};
 function filterQuery(){
   const q=new URLSearchParams({limit:String(PER_HALAMAN+1),offset:String(S.halaman*PER_HALAMAN)});
   const j=$('#f-jenis').value,l=$('#f-label').value;if(j)q.set('jenis',j);if(l)q.set('label',l);return q}
@@ -178,22 +179,26 @@ async function events(paksa){
     for(const e of tampil)w.append(kartuKejadian(e))
   }catch(e){if(!(e instanceof SesiBerakhir))$('#events').textContent=e.message}}
 function kartuKejadian(e){
-  const box=document.createElement('article');box.className='event';
-  if(e.foto_url){const im=document.createElement('img');im.src=e.foto_url;im.alt='Foto bukti kejadian #'+e.id;im.loading='lazy';im.width=400;im.height=300;box.append(im)}
-  const info=document.createElement('div');
-  const title=document.createElement('b');title.textContent=(e.jenis||'Kejadian').toUpperCase()+' #'+e.id;
+  const box=document.createElement('article');box.className='event';if(!e.foto_url)box.classList.add('tanpa-foto');
+  if(e.foto_url){const link=document.createElement('a');link.className='event-media';link.href=e.foto_url;link.target='_blank';link.rel='noopener';link.setAttribute('aria-label','Buka foto bukti kejadian #'+e.id);const im=document.createElement('img');im.src=e.foto_url;im.alt='Foto bukti kejadian #'+e.id;im.loading='lazy';im.width=400;im.height=300;link.append(im);box.append(link)}
+  const info=document.createElement('div');info.className='event-info';
+  const title=document.createElement('b');title.className='event-title';title.textContent=(NAMA_JENIS[e.jenis]||e.jenis||'Kejadian')+' #'+e.id;
   const when=document.createElement('div');when.className='muted';when.textContent=(e.waktu||'').replace('T',' ');
-  const msg=document.createElement('div');msg.textContent=(e.pesan||'')+(e.label?' • Label: '+e.label:'')+(e.ditangani_waktu?' • Sudah ditangani':'');
-  info.append(title,when,msg);
+  const msg=document.createElement('p');msg.className='event-message';msg.textContent=e.pesan||'Tidak ada keterangan tambahan.';
+  const meta=document.createElement('div');meta.className='event-meta';
+  if(e.label){const badge=document.createElement('span');badge.className='lencana '+e.label;badge.textContent=e.label==='benar'?'Dinilai benar':e.label==='salah'?'Dinilai alarm salah':e.label;meta.append(badge)}
+  if(e.ditangani_waktu){const handled=document.createElement('span');handled.className='event-status';handled.textContent='Sudah ditangani';meta.append(handled)}
+  if(e.jenis==='jatuh'&&!e.notif_terkirim){const warning=document.createElement('span');warning.className='event-warning';warning.textContent='Notifikasi tidak terkirim';meta.append(warning)}
+  info.append(title,when,msg,meta);
   const c=document.createElement('div');c.className='actions';
   const btn=(label,aria,fn,kelas)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',aria+' (kejadian #'+e.id+')');if(kelas)b.className=kelas;b.onclick=fn;c.append(b)};
   const aksiEv=(url,m,b)=>api(url,m,b).then(()=>{events(true);statistik()}).catch(galat);
   if(e.jenis==='jatuh'||e.jenis==='dibatalkan'){
-    btn('Benar','Tandai benar',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'benar'}));
+    btn('Tandai benar','Tandai alarm benar',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'benar'}));
     btn('Alarm salah','Tandai alarm salah',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/label','POST',{label:'salah'}))}
   if(e.jenis==='jatuh'&&!e.ditangani_waktu)btn('Sudah ditangani','Tandai sudah ditangani',()=>aksiEv('/api/monitor/kejadian/'+e.id+'/ditangani','POST',{}));
-  btn('Hapus','Hapus',async()=>{if(await konfirmasi('Hapus kejadian?','Kejadian #'+e.id+' beserta foto buktinya akan dihapus permanen.','Ya, hapus'))aksiEv('/api/monitor/kejadian/'+e.id,'DELETE',{})},'bahaya');
-  info.append(c);box.append(info);return box}
+  btn('Hapus','Hapus kejadian',async()=>{if(await konfirmasi('Hapus kejadian?','Kejadian #'+e.id+' beserta foto buktinya akan dihapus permanen.','Ya, hapus'))aksiEv('/api/monitor/kejadian/'+e.id,'DELETE',{})},'bahaya');
+  box.append(info,c);return box}
 $('#f-jenis').onchange=$('#f-label').onchange=()=>{S.halaman=0;events(true)};
 $('#prev').onclick=()=>{if(S.halaman>0){S.halaman--;events(true)}};
 $('#next').onclick=()=>{if(S.adaLagi){S.halaman++;events(true)}};

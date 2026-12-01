@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s), H={'Content-Type':'application/json','X-Requested-With':'deteksi-jatuh'};
 let mode='login', busy=false;
 function pesan(el,msg,kind=''){el.textContent=msg;el.className='notice'+(kind?' '+kind:'')}
-async function api(url,opt={}){const r=await fetch(url,{credentials:'same-origin',...opt,headers:{...H,...(opt.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||'Permintaan gagal ('+r.status+').');return d}
+async function api(url,opt={}){const r=await fetch(url,{credentials:'same-origin',...opt,headers:{...H,...(opt.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok){const e=Error(d.detail||'Permintaan gagal ('+r.status+').');e.status=r.status;throw e}return d}
 function tunggu(btn,v){btn.disabled=v}
 function tanya(judul,isi,tombolYa='Hapus'){
   const dlg=$('#konfirmasi');
@@ -17,11 +17,11 @@ $('#toggle-pass').onclick=()=>{
   btn.setAttribute('aria-label',tampil?'Sembunyikan kata sandi':'Tampilkan kata sandi');
   btn.textContent=tampil?'Sembunyikan':'Tampilkan';
 };
-function setMode(v){mode=v;$('#auth-title').textContent=v==='login'?'Masuk akun':'Buat akun';$('#auth-desc').textContent=v==='login'?'Gunakan akun pribadi untuk mengelola konfigurasi perangkat.':'Daftarkan akun baru. Kata sandi minimal 12 karakter.';$('#email-wrap').hidden=v==='login';$('#pw-h').textContent=v==='login'?'Ketik kata sandi akun Anda.':'Minimal 12 karakter. Kalimat yang mudah Anda ingat lebih aman daripada satu kata pendek.';$('#email').required=v==='register';$('#password').autocomplete=v==='login'?'current-password':'new-password';$('#password').minLength=v==='login'?1:12;$('#auth-submit').textContent=v==='login'?'Masuk':'Daftar';$('#toggle-auth').textContent=v==='login'?'Buat akun':'Sudah punya akun? Masuk';pesan($('#auth-msg'),'');}
+function setMode(v){mode=v;$('#auth-title').textContent=v==='login'?'Masuk akun':'Buat akun';$('#auth-desc').textContent=v==='login'?'Masuk untuk mengatur kamera dan notifikasi.':'Buat akun untuk menyimpan pengaturan perangkat secara terpisah.';$('#email-wrap').hidden=v==='login';const petunjuk=$('#pw-h');if(petunjuk)petunjuk.textContent=v==='login'?'Masukkan kata sandi akun.':'Gunakan kata sandi minimal 12 karakter.';$('#email').required=v==='register';$('#password').autocomplete=v==='login'?'current-password':'new-password';$('#password').minLength=v==='login'?1:12;$('#auth-submit').textContent=v==='login'?'Masuk':'Daftar';$('#toggle-auth').textContent=v==='login'?'Buat akun':'Sudah punya akun? Masuk';pesan($('#auth-msg'),'');}
 async function muat(){
   let u;
   try{u=await api('/api/akun/saya',{headers:{}})}
-  catch{$('#auth').hidden=false;$('#settings').hidden=true;$('#logout').hidden=true;return}
+  catch(e){if(e.status===401){$('#auth').hidden=false;$('#settings').hidden=true;$('#logout').hidden=true;return}pesan($('#auth-msg'),'Tidak dapat memeriksa sesi akun karena server atau jaringan tidak merespons. Muat ulang halaman untuk mencoba lagi.','error');return}
   $('#auth').hidden=true;$('#settings').hidden=false;$('#logout').hidden=false;
   const w=$('#welcome');w.textContent='Akun: '+u.username+' ('+u.email+')';w.setAttribute('tabindex','-1');
   try{

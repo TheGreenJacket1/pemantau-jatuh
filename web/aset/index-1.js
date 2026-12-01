@@ -100,16 +100,16 @@ async function muatRiwayat(baru){
   for(const e of rows)$('#daftar').append(baris(e));
   $('#f-lagi').style.display=rows.length===UKURAN?'':'none'}
 function baris(e){
-  const kiri=e.foto_url?h('a',{href:e.foto_url,target:'_blank'},h('img',{src:e.foto_url,alt:'Foto kejadian',loading:'lazy'})):h('div',{class:'nofoto'});
-  const lb=e.label?h('span',{class:'lencana '+e.label},e.label==='benar'?'Benar':'Alarm salah'):h('span',{class:'lencana'},'Belum dinilai');
+  const foto=e.foto_url?h('a',{href:e.foto_url,target:'_blank',rel:'noopener','aria-label':'Buka foto bukti kejadian #'+e.id},h('img',{src:e.foto_url,alt:'Foto bukti kejadian #'+e.id,loading:'lazy'})):h('div',{class:'nofoto','aria-hidden':'true'});
+  const lb=e.label?h('span',{class:'lencana '+e.label},e.label==='benar'?'Dinilai benar':'Dinilai alarm salah'):h('span',{class:'lencana'},'Belum dinilai');
+  const meta=h('div',{class:'item-meta'},h('span',null,(e.waktu||'').replace('T',' ')),e.id_orang!=null?h('span',null,'Orang #'+e.id_orang):null,e.ditangani_waktu?h('span',null,'Ditangani '+e.ditangani_waktu.slice(11,16)):null,e.skor!=null?h('span',null,'Skor verifikasi '+e.skor.toFixed(2)):null,e.jenis==='jatuh'&&!e.notif_terkirim?h('span',{class:'event-warning'},'Notifikasi tidak terkirim'):null);
+  const info=h('div',{class:'item-info'},h('div',{class:'item-title'},h('b',null,(NAMA_JENIS[e.jenis]||e.jenis||'Kejadian')+' #'+e.id),lb),meta,h('p',{class:'item-message'},e.pesan||'Tidak ada keterangan tambahan.'));
   const tombol=[];
-  const nilai=l=>()=>aksi(`/api/kejadian/${e.id}/label`,'Tersimpan',{label:l}).then(()=>muatRiwayat(true));
-  if(e.jenis==='jatuh'||e.jenis==='dibatalkan'){tombol.push(h('button',{on:{click:nilai('benar')}},'Benar'),h('button',{on:{click:nilai('salah')}},'Alarm salah'))}
-  if(e.jenis==='jatuh'&&!e.ditangani_waktu)tombol.push(h('button',{on:{click:()=>aksi(`/api/kejadian/${e.id}/ditangani`,'Ditandai ditangani').then(()=>muatRiwayat(true))}},'Sudah ditangani'));
-  tombol.push(h('button',{class:'bahaya',on:{click:async()=>{if(await konfirmasi('Hapus kejadian?','Hapus kejadian ini beserta fotonya?'))api(`/api/kejadian/${e.id}`,{method:'DELETE'}).then(()=>muatRiwayat(true))}}},'Hapus'));
-  return h('div',{class:'item'},kiri,h('div',null,h('b',null,`${NAMA_JENIS[e.jenis]||e.jenis} #${e.id}`),' ',lb,
-    h('div',{class:'catatan'},e.waktu.replace('T',' ')+(e.id_orang!=null?`, orang #${e.id_orang}`:'')+(e.ditangani_waktu?`, ditangani ${e.ditangani_waktu.slice(11,16)}`:'')+(e.skor!=null?`, skor verifier ${e.skor.toFixed(2)}`:'')+(e.jenis==='jatuh'&&!e.notif_terkirim?', notifikasi TIDAK terkirim':'')),
-    h('div',{class:'catatan'},e.pesan||'')),h('div',{class:'aksi'},tombol))}
+  const nilai=l=>()=>aksi(`/api/kejadian/${e.id}/label`,'Penilaian disimpan.',{label:l}).then(()=>muatRiwayat(true));
+  if(e.jenis==='jatuh'||e.jenis==='dibatalkan'){tombol.push(h('button',{on:{click:nilai('benar')}},'Tandai benar'),h('button',{on:{click:nilai('salah')}},'Alarm salah'))}
+  if(e.jenis==='jatuh'&&!e.ditangani_waktu)tombol.push(h('button',{on:{click:()=>aksi(`/api/kejadian/${e.id}/ditangani`,'Kejadian ditandai sudah ditangani.').then(()=>muatRiwayat(true))}},'Sudah ditangani'));
+  tombol.push(h('button',{class:'bahaya',on:{click:async()=>{if(await konfirmasi('Hapus kejadian?','Kejadian ini beserta foto buktinya akan dihapus permanen.'))api(`/api/kejadian/${e.id}`,{method:'DELETE'}).then(()=>muatRiwayat(true))}}},'Hapus'));
+  return h('article',{class:'item'},foto,info,h('div',{class:'aksi'},tombol))}
 $('#f-muat').onclick=()=>muatRiwayat(true);$('#f-jenis').onchange=$('#f-label').onchange=()=>muatRiwayat(true);
 $('#f-lagi').onclick=()=>{halaman++;muatRiwayat(false)};
 

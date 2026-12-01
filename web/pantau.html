@@ -240,9 +240,9 @@ dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
 <h2>Riwayat kejadian</h2>
 <a class="taut" href="/api/monitor/ekspor.csv">Unduh riwayat CSV</a>
 </div>
-<div class="baris filter">
-<label>Jenis <select id="f-jenis"><option value="">Semua</option><option value="jatuh">Jatuh</option><option value="dibatalkan">Dibatalkan</option><option value="simulasi">Simulasi</option><option value="terlewat">Terlewat</option></select></label>
-<label>Label <select id="f-label"><option value="">Semua</option><option value="benar">Benar</option><option value="salah">Alarm salah</option></select></label>
+<div class="baris filter" aria-label="Filter riwayat">
+<label for="f-jenis">Jenis kejadian<select id="f-jenis"><option value="">Semua jenis</option><option value="jatuh">Alarm jatuh</option><option value="dibatalkan">Hampir alarm</option><option value="simulasi">Simulasi</option><option value="terlewat">Jatuh terlewat</option></select></label>
+<label for="f-label">Penilaian<select id="f-label"><option value="">Semua penilaian</option><option value="benar">Benar</option><option value="salah">Alarm salah</option></select></label>
 </div>
 <div id="events" class="catatan" aria-live="polite">Belum ada data.</div>
 <div class="baris paging"><button id="prev" type="button" disabled>Sebelumnya</button><span id="hal" class="catatan" aria-live="polite">Halaman 1</span><button id="next" type="button" disabled>Berikutnya</button></div>
