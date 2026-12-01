@@ -136,6 +136,11 @@ AMBANG_PENURUNAN = 0.30
 # (detik) agar dihitung sebagai indikasi jatuh.
 MASA_BERLAKU_PENURUNAN = 2.0
 
+# Bukti cadangan: dari postur tegak (torso < 30 derajat) menjadi terbaring dalam waktu ini (detik),
+# sambil torso turun minimal setengah AMBANG_PENURUNAN, juga dihitung sebagai indikasi jatuh.
+# Menangkap jatuh yang lambat atau saat pose sempat hilang di tengah jatuh. Rebahan pelan butuh waktu lebih lama.
+JENDELA_TRANSISI_JATUH = 1.0
+
 # --- Validasi kondisi diam (inactivity timer) ------------------------------
 # Lama menunggu dalam kondisi terbaring diam sebelum status menjadi JATUH TERDETEKSI (detik).
 DURASI_TIMER_DIAM = _baca_float("DURASI_TIMER_DIAM", 5.0)
@@ -144,22 +149,28 @@ DURASI_TIMER_DIAM = _baca_float("DURASI_TIMER_DIAM", 5.0)
 # ambang ini, dalam satuan "tinggi tubuh per detik". Turunkan agar lebih peka terhadap gerakan.
 AMBANG_GERAK = 0.25
 
-# Gerakan aktif yang terakumulasi selama durasi ini (detik) membatalkan peringatan.
+# Gerakan aktif yang terakumulasi selama durasi ini (detik) mengulang timer diam dari awal.
+# (Peringatan hanya dibatalkan bila orang kembali tegak, lihat DURASI_BANGUN_BATAL.)
 DURASI_GERAK_BATAL = 0.6
 
 # Abaikan gerakan pada sekian detik pertama validasi, karena guncangan saat benturan
 # bukan tanda orang sudah pulih.
 JEDA_ABAIKAN_GERAK = 1.0
 
-# Jika orang kembali tegak terus-menerus selama durasi ini (detik), validasi dibatalkan.
-DURASI_BANGUN_BATAL = 1.0
+# Jika orang BERDIRI lagi terus-menerus selama durasi ini (detik), validasi dibatalkan.
+# Setengah duduk, duduk di lantai, atau meringkuk tidak dihitung sebagai bangun.
+DURASI_BANGUN_BATAL = 1.5
 
-# Setelah status JATUH, jika orang tegak terus-menerus selama durasi ini (detik),
+# Jika setelah jatuh orang tidak juga berdiri selama durasi ini (detik), status menjadi JATUH
+# walaupun ia terus bergerak (meronta, memegang bagian tubuh yang sakit). 0 = matikan.
+DURASI_MAKS_TIDAK_BANGUN = _baca_float("DURASI_MAKS_TIDAK_BANGUN", 20.0)
+
+# Setelah status JATUH, jika orang BERDIRI terus-menerus selama durasi ini (detik),
 # status kembali AMAN secara otomatis. Tombol 'r' tetap bisa dipakai kapan saja.
 DURASI_PULIH_OTOMATIS = 3.0
 
 # Jika orang tidak terdeteksi selama batas ini (detik), dianggap meninggalkan area.
-# Saat validasi berjalan, timer dibatalkan; saat status JATUH, status tetap dipertahankan.
+# Saat validasi atau status JATUH, peringatan tetap dipertahankan (korban bisa tertutup perabot).
 BATAS_POSE_HILANG = 3.0
 
 # --- Notifikasi -------------------------------------------------------------

@@ -92,7 +92,7 @@ def test_hapus_konfigurasi_per_pengguna(klien):
 def test_portal_akun_tersedia(klien):
     r = klien.get("/akun")
     assert r.status_code == 200
-    assert "Kamera IP Webcam" in r.text and "Notifikasi Telegram" in r.text
+    assert "Kamera dan CCTV" in r.text and "Notifikasi Telegram" in r.text
 
 
 def test_dashboard_monitor_memerlukan_sesi_pengguna(klien):

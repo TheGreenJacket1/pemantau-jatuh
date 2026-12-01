@@ -50,7 +50,12 @@ def main() -> int:
         from telegram_bot import BotTelegram
 
         db = DB(config.FILE_DB)
-        mesin = MesinDeteksi(db)
+        try:
+            from kamera.manager import buat_sumber_dari_env
+            sumber_env = buat_sumber_dari_env(config.VIDEO_SOURCE)
+        except Exception:  # noqa: BLE001
+            sumber_env = None
+        mesin = MesinDeteksi(db, video_source=sumber_env)
         app = buat_app(mesin, db, token, bot=BotTelegram(mesin, db, mesin.notifier),
                        pengawas=Pengawas(mesin, db, mesin.notifier))
     else:

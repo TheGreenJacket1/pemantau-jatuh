@@ -21,7 +21,7 @@ import pengaturan
 from kalibrasi import Kalibrasi
 from main import (  # noqa: E402
     STATUS_AMAN, STATUS_JATUH, STATUS_VALIDASI, TEKS_STATUS,
-    AplikasiDeteksi, HasilPose, OrangTerpantau, analisis_pose, buat_placeholder, gambar_hud, mp,
+    AplikasiDeteksi, HasilPose, OrangTerpantau, analisis_pose, buat_placeholder, gambar_hud, mp, teks_alasan_jatuh,
 )
 from verifier import Verifier
 
@@ -460,8 +460,7 @@ class MesinDeteksi(AplikasiDeteksi):
         awalan = "[SIMULASI] " if jenis == "simulasi" else ""
         pesan = (f"{awalan}PERINGATAN: JATUH TERDETEKSI\nSubjek: Orang ID #{item.id_orang}\n"
                  f"Lokasi: {config.NAMA_LOKASI}\nWaktu: {sekarang.strftime('%d-%m-%Y %H:%M:%S')}\n"
-                 f"Status: terbaring diam selama {config.DURASI_TIMER_DIAM:.0f} detik "
-                 "setelah penurunan posisi mendadak.\nMohon segera cek kondisi di lokasi.")
+                 f"Status: {teks_alasan_jatuh(item.detektor)}.\nMohon segera cek kondisi di lokasi.")
         if skor is not None and config.VERIFIER_AMBANG > 0 and skor < config.VERIFIER_AMBANG:
             pesan += (f"\nCatatan: skor verifier rendah ({skor:.2f}), kemungkinan alarm palsu. "
                       "Tetap periksa untuk memastikan.")

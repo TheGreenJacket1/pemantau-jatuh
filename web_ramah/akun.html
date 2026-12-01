@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Akun &amp; Perangkat | Pemantau Jatuh</title>
+<title>Akun &amp; Perangkat | Pemantau Jatuh</title><link rel="stylesheet" href="/aset/kamera-ui.css">
 <style>
 /* Pemantau Jatuh | sistem antarmuka editorial
    Kertas tulang, tinta hampir hitam, satu aksen biru sinyal.
@@ -159,30 +159,39 @@ dialog .baris{justify-content:flex-end}
 <div class="kartu">
 <h2>Mulai cepat</h2>
 <ol class="langkah-cepat">
-<li><strong>Isi alamat kamera</strong> di bawah, tekan Simpan kamera, lalu Uji koneksi.</li>
+<li><strong>Pilih jenis kamera</strong>, isi alamat atau pilih perangkat, lalu Uji koneksi.</li>
 <li><strong>Telegram (boleh dilewati):</strong> isi bila ingin menerima pesan di HP saat ada yang jatuh.</li>
 <li>Buka halaman <a href="/pantau">Pemantauan</a> dan tekan Mulai pemantauan.</li>
 </ol>
 </div>
 
 <div class="kartu">
-<h2 id="camera-heading">Kamera IP Webcam</h2>
-<p>Pastikan aplikasi IP Webcam aktif dan HP serta server berada di jaringan yang dapat saling menjangkau. Contoh alamat: http://192.168.1.10:8080</p>
+<h2 id="camera-heading">Kamera dan CCTV</h2>
+<p>Pilih jenis sumber, isi alamat atau pilih perangkat, lalu uji koneksi sebelum pemantauan. Kredensial kamera disimpan terenkripsi dan tidak ditampilkan kembali.</p>
 <form id="camera-form" aria-labelledby="camera-heading">
-<div class="field"><label for="camera-url">Alamat kamera</label><span class="petunjuk" id="camera-url-h">Alamat yang tampil di aplikasi IP Webcam pada HP, misalnya http://192.168.1.10:8080</span><input id="camera-url" aria-describedby="camera-url-h" name="camera_url" type="text" inputmode="url" placeholder="http://192.168.1.10:8080" maxlength="300" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
+<div class="field kamera-penuh"><label for="camera-type">Jenis sumber kamera</label><select id="camera-type" name="jenis"><option value="http">HTTP/HTTPS (MJPEG, snapshot, video)</option><option value="rtsp">RTSP / IP Camera</option><option value="onvif">ONVIF</option><option value="usb">USB Webcam</option><option value="dvr_nvr">DVR / NVR</option></select></div>
+<div class="field kamera-penuh" id="camera-url-wrap"><label id="camera-url-label" for="camera-url">Alamat stream kamera</label><span class="petunjuk" id="camera-url-h">Masukkan URL HTTP/HTTPS atau RTSP sesuai pilihan. Jangan tempel password di URL.</span><input id="camera-url" aria-describedby="camera-url-h" name="camera_url" type="text" inputmode="url" placeholder="http://192.168.1.10:8080/video" maxlength="512" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"></div>
+<div class="kamera-panel kamera-penuh" data-kamera-panel="usb" hidden><div class="kamera-aksi-baris"><div class="field"><label for="camera-usb-device">Perangkat USB yang terdeteksi</label><select id="camera-usb-device"><option value="">Muat daftar perangkat…</option></select></div><button id="camera-usb-refresh" type="button">Segarkan daftar</button></div><small class="kamera-bantuan" id="camera-usb-note">Daftar ini memeriksa webcam lokal pada server tempat aplikasi berjalan.</small></div>
+<div class="kamera-panel kamera-penuh" data-kamera-panel="rtsp" hidden><div class="field"><label for="camera-transport">Transport RTSP</label><select id="camera-transport"><option value="tcp">TCP (lebih stabil di banyak jaringan)</option><option value="udp">UDP</option><option value="auto">Otomatis</option></select></div></div>
+<div class="kamera-panel kamera-penuh" data-kamera-panel="http" hidden><div class="field"><label for="camera-http-mode">Jenis stream HTTP</label><select id="camera-http-mode"><option value="auto">Deteksi otomatis</option><option value="mjpeg">MJPEG</option><option value="snapshot">JPEG snapshot</option><option value="ffmpeg">Video melalui FFmpeg</option></select></div><button id="camera-detect" type="button">Cari IP Webcam di jaringan</button></div>
+<div class="kamera-panel kamera-penuh" data-kamera-panel="onvif" hidden><div class="dua"><div class="field"><label for="camera-onvif-xaddr">Alamat layanan ONVIF</label><input id="camera-onvif-xaddr" type="text" inputmode="url" maxlength="512" placeholder="http://192.168.1.20/onvif/device_service"></div><div class="field"><label for="camera-onvif-host">IP atau nama host perangkat</label><input id="camera-onvif-host" type="text" maxlength="255" placeholder="192.168.1.20"></div></div><div class="kamera-aksi-baris"><button id="camera-onvif-scan" type="button">Cari perangkat ONVIF</button><label class="field kamera-penuh" for="camera-onvif-device">Perangkat ditemukan<select id="camera-onvif-device"><option value="">Belum ada hasil pencarian</option></select></label></div><div class="kamera-aksi-baris"><button id="camera-onvif-profiles" type="button">Ambil profil video</button><label class="field kamera-penuh" for="camera-onvif-profile">Profil video<select id="camera-onvif-profile"><option value="">Pilih profil setelah mengambil daftar</option></select></label></div><small class="kamera-bantuan" id="camera-onvif-info" aria-live="polite">Masukkan alamat layanan atau cari perangkat pada jaringan lokal.</small></div>
+<div class="kamera-panel kamera-penuh" data-kamera-panel="dvr_nvr" hidden><div class="dua"><div class="field"><label for="camera-host">IP atau host DVR/NVR</label><input id="camera-host" type="text" maxlength="255" placeholder="192.168.1.30"></div><div class="field"><label for="camera-port">Port</label><input id="camera-port" type="number" min="1" max="65535" placeholder="554"></div></div><div class="dua"><div class="field"><label for="camera-dvr-brand">Merek / pola stream</label><select id="camera-dvr-brand"><option value="generik">Generik / Kustom</option><option value="hikvision">Hikvision / HiLook</option><option value="dahua">Dahua / Imou / Amcrest</option><option value="uniview">Uniview (UNV)</option><option value="reolink">Reolink</option><option value="tplink">TP-Link Vigi / Tapo</option><option value="axis">Axis</option><option value="xiongmai">XiongMai / XMeye</option></select></div><div class="field"><label for="camera-dvr-protocol">Protokol</label><select id="camera-dvr-protocol"><option value="rtsp">RTSP</option><option value="onvif">ONVIF</option></select></div></div><div class="dua"><div class="field"><label for="camera-dvr-channel">Channel kamera</label><input id="camera-dvr-channel" type="number" min="1" max="256" value="1"></div><div class="field"><label for="camera-dvr-substream">Stream</label><select id="camera-dvr-substream"><option value="2">Sub-stream (lebih ringan)</option><option value="1">Main-stream</option></select></div></div><div class="field"><label for="camera-path">Path stream khusus (opsional)</label><input id="camera-path" type="text" maxlength="256" placeholder="/Streaming/Channels/101"></div></div>
+<div class="field kamera-penuh"><label for="camera-timeout">Batas waktu koneksi (detik)</label><input id="camera-timeout" type="number" min="2" max="30" value="8"></div>
 <div class="dua">
 <div class="field"><label for="camera-user">Username kamera (jika ada)</label><span class="petunjuk" id="camera-user-h">Kosongkan bila kamera tidak memakai login.</span><input id="camera-user" aria-describedby="camera-user-h" name="camera_user" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128"></div>
 <div class="field"><label for="camera-pass">Password kamera (jika ada)</label><span class="petunjuk" id="camera-pass-h">Kosongkan bila kamera tidak memakai login, atau bila ingin tetap memakai password yang sudah tersimpan.</span><input id="camera-pass" aria-describedby="camera-pass-h" name="camera_pass" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="256"></div>
 </div>
 <label class="sakelar" id="camera-clear-wrap" hidden><input type="checkbox" id="camera-clear-pass"> Hapus password kamera tersimpan</label>
 <div class="baris" style="margin-top:12px">
-<button id="camera-detect" type="button">Deteksi kamera otomatis</button>
 <button id="camera-save" class="utama" type="submit">Simpan kamera</button>
 <button id="camera-test" type="button">Uji koneksi</button>
+<button id="camera-connect" type="button">Hubungkan dan mulai pantau</button>
+<button id="camera-disconnect" type="button">Putuskan pemantauan</button>
 <button id="camera-delete" type="button" class="bahaya">Hapus konfigurasi</button>
 </div>
 </form>
 <div id="camera-msg" class="notice" role="status" aria-live="polite">Belum memuat status kamera.</div>
+<section class="kamera-live" aria-labelledby="camera-live-heading"><div><h3 id="camera-live-heading">Status kamera</h3><p id="camera-status" role="status" aria-live="polite">Belum diperiksa.</p><p id="camera-info" class="kamera-bantuan"></p></div><div class="kamera-preview"><img id="camera-preview" alt="Pratinjau video kamera" hidden><p id="camera-preview-empty">Pratinjau akan tampil setelah koneksi diuji atau pemantauan dimulai.</p></div></section>
 </div>
 
 <div class="kartu">
@@ -214,5 +223,5 @@ dialog .baris{justify-content:flex-end}
 <button id="konf-ya" value="ya" class="bahaya">Ya, lanjutkan</button>
 </form>
 </dialog>
-<script src="/aset/akun.js"></script>
+<script src="/aset/akun.js"></script><script src="/aset/kamera-ui.js"></script>
 </body></html>

@@ -263,6 +263,12 @@ def buat_app(mesin=None, db=None, token: str = "", bot=None, pengawas=None, fold
     def status():
         s = mesin.status()
         s["peringatan"] = pengawas.peringatan() if pengawas else []
+        video_obj = getattr(mesin, "video", None)
+        if video_obj is not None and hasattr(video_obj, "info_koneksi"):
+            detail = video_obj.info_koneksi()
+            s["kamera_status_kode"] = detail.get("status_kode", "")
+            s["kamera_status_label"] = detail.get("status_label", "")
+            s["kamera_detail"] = detail
         return s
 
     @app.get("/stream.mjpg", dependencies=[Depends(wajib_login)])

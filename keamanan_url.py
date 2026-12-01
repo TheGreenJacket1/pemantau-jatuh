@@ -14,9 +14,11 @@ sebuah IP:port membalas dengan gambar JPEG. Batasi dengan KAMERA_CIDR_IZIN bila 
 """
 import base64
 import concurrent.futures
+import hashlib
 import http.client
 import ipaddress
 import logging
+import os
 import re
 import socket
 import ssl
@@ -305,6 +307,51 @@ class _SambunganHTTPS(http.client.HTTPSConnection):
             raise
 
 
+def _parse_digest_challenge(header_val: str) -> dict:
+    hasil = {}
+    if not header_val or not header_val.lower().startswith("digest "):
+        return hasil
+    isi = header_val[7:]
+    for m in re.finditer(r'([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|([^,\s]+))', isi):
+        kunci = m.group(1).lower()
+        nilai = m.group(2) if m.group(2) is not None else m.group(3)
+        hasil[kunci] = nilai
+    return hasil
+
+
+def _buat_header_digest(challenge: dict, method: str, uri: str, user: str, sandi: str, nc: int = 1) -> Optional[str]:
+    realm = challenge.get("realm")
+    nonce = challenge.get("nonce")
+    if realm is None or nonce is None:
+        return None
+    algo = (challenge.get("algorithm") or "MD5").upper()
+    if algo in ("MD5", "MD5-SESS"):
+        h_fn = hashlib.md5
+    elif algo in ("SHA-256", "SHA256", "SHA-256-SESS"):
+        h_fn = hashlib.sha256
+    else:
+        return None
+    h = lambda s: h_fn(s.encode("utf-8")).hexdigest()
+    ha1 = h(f"{user}:{realm}:{sandi}")
+    cnonce = hashlib.md5(os.urandom(16)).hexdigest()[:16]
+    if algo.endswith("-SESS"):
+        ha1 = h(f"{ha1}:{nonce}:{cnonce}")
+    ha2 = h(f"{method}:{uri}")
+    qop_opsi = [q.strip().lower() for q in (challenge.get("qop") or "").split(",") if q.strip()]
+    nc_hex = f"{nc:08x}"
+    if "auth" in qop_opsi:
+        resp = h(f"{ha1}:{nonce}:{nc_hex}:{cnonce}:auth:{ha2}")
+        qop_part = f', qop=auth, nc={nc_hex}, cnonce="{cnonce}"'
+    else:
+        resp = h(f"{ha1}:{nonce}:{ha2}")
+        qop_part = ""
+    opaque = f', opaque="{challenge["opaque"]}"' if challenge.get("opaque") else ""
+    return (
+        f'Digest username="{user}", realm="{realm}", nonce="{nonce}", '
+        f'uri="{uri}", algorithm={algo}, response="{resp}"{qop_part}{opaque}'
+    )
+
+
 def buka_aman(alamat: AlamatKamera, path: str, *, user: Optional[str] = None, sandi: Optional[str] = None,
               kebijakan: Optional[KebijakanURL] = None, timeout: float = TIMEOUT_BACA):
     """GET path ke kamera. Return (koneksi, respons) berstatus 200. Redirect TIDAK diikuti. Pemanggil menutup koneksi."""
@@ -340,7 +387,31 @@ def buka_aman(alamat: AlamatKamera, path: str, *, user: Optional[str] = None, sa
         conn.close()
         raise GagalKamera("Alamat mengalihkan (redirect) ke tempat lain. Demi keamanan redirect tidak diikuti; pakai alamat akhir kamera.")
     if st in (401, 403):
+        www_auth = resp.getheader("WWW-Authenticate") or ""
         conn.close()
+        if st == 401 and (user or sandi) and www_auth.lower().startswith("digest "):
+            chal = _parse_digest_challenge(www_auth)
+            auth_hdr = _buat_header_digest(chal, "GET", path, user or "", sandi or "")
+            if auth_hdr:
+                ip2 = resolusi_aman(alamat, kebijakan)
+                conn2 = _SambunganHTTPS(ip2, alamat, timeout) if alamat.skema == "https" else _SambunganHTTP(ip2, alamat.port, timeout=timeout)
+                hdr2 = dict(headers)
+                hdr2["Authorization"] = auth_hdr
+                try:
+                    conn2.request("GET", path, headers=hdr2)
+                    resp2 = conn2.getresponse()
+                except (socket.timeout, TimeoutError, ConnectionRefusedError, ssl.SSLError, http.client.HTTPException, OSError):
+                    conn2.close()
+                    raise GagalKamera("Kamera menolak akses: gagal autentikasi Digest.")
+                if resp2.status == 200:
+                    return conn2, resp2
+                st2 = resp2.status
+                conn2.close()
+                if st2 == 404:
+                    raise HalamanTidakAda("Halaman kamera tidak ditemukan di alamat ini.")
+                if st2 in (401, 403):
+                    raise GagalKamera("Kamera menolak akses: nama pengguna/kata sandi kamera kosong atau salah.")
+                raise GagalKamera(f"Alamat ini membalas status {st2}, bukan seperti kamera IP Webcam.")
         raise GagalKamera("Kamera menolak akses: nama pengguna/kata sandi kamera kosong atau salah.")
     if st == 404:
         conn.close()
@@ -519,10 +590,19 @@ class SumberKameraAman:
         self._thread: Optional[threading.Thread] = None
         self._koneksi = None
         self.pesan_galat = ""
+        self._status_kode = "menghubungkan"
+        self._lebar = 0
+        self._tinggi = 0
+        self._codec = ""
+        self._fps_sumber = 0.0
+        self._waktu_fps_lalu: Optional[float] = None
 
     # --- kendali ---
     def mulai(self) -> None:
+        if self._berjalan and self._thread is not None and self._thread.is_alive():
+            return
         self._berjalan = True
+        self._status_kode = "menghubungkan"
         self._thread = threading.Thread(target=self._loop, name="pembaca-kamera-aman", daemon=True)
         self._thread.start()
 
@@ -554,12 +634,56 @@ class SumberKameraAman:
         with self._kunci:
             wf = self._waktu_frame
             galat = self.pesan_galat
-        if wf is not None and (time.monotonic() - wf) <= 2.0:
+        if wf is not None and (time.monotonic() - wf) <= 2.5:
             return "TERHUBUNG"
         return f"MENYAMBUNG ULANG: {galat}"[:90] if galat else "MENYAMBUNG ULANG"
 
     def terhubung(self) -> bool:
-        return self.umur_frame() <= 2.0
+        return self.umur_frame() <= 2.5
+
+    def info_koneksi(self) -> dict:
+        with self._kunci:
+            wf = self._waktu_frame
+            galat = self.pesan_galat
+            kode = self._status_kode
+            w = self._lebar
+            h = self._tinggi
+            codec = self._codec
+            fps = round(self._fps_sumber, 1) if self._fps_sumber > 0 else 0.0
+        umur = None if wf is None else round(time.monotonic() - wf, 2)
+        aktif = wf is not None and (time.monotonic() - wf) <= 2.5
+        if aktif:
+            kode_final = "mengambil_video"
+            label = "Mengambil video"
+            pesan = f"Mengambil video ({w}x{h})" if w and h else "Mengambil video"
+        else:
+            kode_final = kode if kode not in ("terhubung", "mengambil_video") else "koneksi_terputus"
+            label_peta = {
+                "menghubungkan": "Menghubungkan",
+                "koneksi_terputus": "Koneksi terputus",
+                "autentikasi_gagal": "Autentikasi gagal",
+                "perangkat_tidak_ditemukan": "Perangkat tidak ditemukan",
+                "format_tidak_didukung": "Format stream tidak didukung",
+                "gagal_mengambil_frame": "Gagal mengambil frame",
+            }
+            label = label_peta.get(kode_final, "Koneksi terputus")
+            pesan = galat or label
+        return {
+            "jenis": "http",
+            "sumber": self.alamat.basis,
+            "status_kode": kode_final,
+            "status_label": label,
+            "pesan": pesan,
+            "terhubung": aktif,
+            "lebar": w,
+            "tinggi": h,
+            "resolusi": f"{w}x{h}" if w > 0 and h > 0 else "",
+            "fps_sumber": fps,
+            "codec": codec,
+            "transport": self.alamat.skema.upper(),
+            "perangkat_nama": "IP Webcam / HTTP",
+            "umur_frame": umur,
+        }
 
     # --- internal ---
     def _cari_alamat_baru(self) -> None:
@@ -583,21 +707,34 @@ class SumberKameraAman:
         while self._berjalan and time.monotonic() < akhir:
             time.sleep(0.1)
 
-    def _pasang(self, jpg: bytes) -> None:
+    def _pasang(self, jpg: bytes, codec: str = "MJPEG") -> None:
         arr = dekode_jpeg(validasi_jpeg(jpg))
         if arr is None:
             return
+        sekarang = time.monotonic()
+        h, w = arr.shape[:2]
         with self._kunci:
             self._frame = arr
             self._id += 1
-            self._waktu_frame = time.monotonic()
+            self._waktu_frame = sekarang
             self.pesan_galat = ""
+            self._status_kode = "mengambil_video"
+            self._lebar = int(w)
+            self._tinggi = int(h)
+            self._codec = codec
+            if self._waktu_fps_lalu is not None:
+                dt = sekarang - self._waktu_fps_lalu
+                if 0.001 < dt < 5.0:
+                    inst = 1.0 / dt
+                    self._fps_sumber = inst if self._fps_sumber <= 0 else (0.85 * self._fps_sumber + 0.15 * inst)
+            self._waktu_fps_lalu = sekarang
 
     def _alirkan_video(self) -> None:
         conn, resp = buka_aman(self.alamat, "/video", user=self._user, sandi=self._sandi,
                                kebijakan=self._kebijakan_fn())
         with self._kunci:
             self._koneksi = conn
+            self._status_kode = "terhubung"
         try:
             tipe = _tipe_stream(resp)
             if tipe != "mjpeg":
@@ -612,7 +749,7 @@ class SumberKameraAman:
                         continue
                     terakhir = t
                     try:
-                        self._pasang(jpg)
+                        self._pasang(jpg, codec="MJPEG")
                     except GagalKamera:
                         continue
             except (OSError, http.client.HTTPException):
@@ -627,7 +764,7 @@ class SumberKameraAman:
         while self._berjalan and gagal < 5:
             try:
                 self._pasang(baca_snapshot(self.alamat, user=self._user, sandi=self._sandi,
-                                           kebijakan=self._kebijakan_fn()))
+                                           kebijakan=self._kebijakan_fn()), codec="JPEG")
                 gagal = 0
             except HalamanTidakAda:
                 raise
@@ -635,6 +772,17 @@ class SumberKameraAman:
                 gagal += 1
                 self.pesan_galat = str(g)
             self._tidur(0.12)
+
+    @staticmethod
+    def _klasifikasi_pesan_galat(pesan: str) -> str:
+        r = (pesan or "").lower()
+        if "menolak akses" in r or "401" in r or "403" in r or "autentikasi" in r:
+            return "autentikasi_gagal"
+        if "tidak ditemukan" in r or "ditolak" in r or "tidak bisa tersambung" in r:
+            return "perangkat_tidak_ditemukan"
+        if "bukan gambar jpeg" in r or "bukan aliran video" in r or "tidak didukung" in r:
+            return "format_tidak_didukung"
+        return "koneksi_terputus"
 
     def _loop(self) -> None:
         mode = "video"
@@ -650,18 +798,22 @@ class SumberKameraAman:
                     mode = "snapshot"
                     log.info("Kamera tidak punya /video; beralih ke /shot.jpg.")
                     continue
+                self._status_kode = "perangkat_tidak_ditemukan"
                 self.pesan_galat = "Kamera tidak punya /video maupun /shot.jpg"
                 self._tidur(config_jeda())
             except URLTidakAman as g:
+                self._status_kode = "perangkat_tidak_ditemukan"
                 self.pesan_galat = str(g)
                 log.warning("Alamat kamera ditolak kebijakan keamanan: %s", g)
                 self._tidur(30.0)
             except GagalKamera as g:
+                self._status_kode = self._klasifikasi_pesan_galat(str(g))
                 self.pesan_galat = str(g)
                 self._cari_alamat_baru()
                 self._tidur(config_jeda())
             except Exception:  # noqa: BLE001
                 log.exception("Galat tak terduga pada pembaca kamera")
+                self._status_kode = "koneksi_terputus"
                 self.pesan_galat = "Galat tak terduga pada pembaca kamera"
                 self._tidur(config_jeda())
 

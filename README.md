@@ -36,8 +36,9 @@ Program mengikuti urutan ini setiap detik:
 2. **Mencari rangka tubuh** (titik bahu, pinggul, kepala, dan sendi lain) memakai MediaPipe Pose.
 3. **Menilai postur**: apakah tubuh tegak atau terbaring, dari kemiringan garis bahu ke pinggul dan bentuk kotak tubuh.
 4. **Mencari penurunan mendadak**: apakah badan turun cepat dalam waktu kurang dari 1 detik. Ini yang membedakan jatuh dari duduk pelan, membungkuk, atau rebahan biasa.
-5. **Menunggu 5 detik** (bisa diubah). Jika orangnya bangun atau bergerak aktif, peringatan dibatalkan. Jika tetap diam, status menjadi **JATUH TERDETEKSI**.
-6. **Mengirim notifikasi**: foto kejadian disimpan di folder `captures/` dan dikirim ke Telegram bersama pesan peringatan. Setelah terkirim, ada jeda 30 detik sebelum notifikasi berikutnya agar HP tidak dibanjiri pesan.
+5. **Menunggu 5 detik** (bisa diubah). Jika orangnya **berdiri** lagi, peringatan dibatalkan. Duduk di lantai, setengah duduk, atau meringkuk tidak membatalkan. Jika masih bergerak di lantai, timer diulang dari awal. Jika diam, status menjadi **JATUH TERDETEKSI**.
+6. **Batas 20 detik** (bisa diubah, `DURASI_MAKS_TIDAK_BANGUN`): korban yang tidak juga berdiri dalam waktu ini dianggap JATUH, walaupun terus bergerak (misalnya memegang bagian tubuh yang sakit).
+7. **Mengirim notifikasi**: foto kejadian disimpan di folder `captures/` dan dikirim ke Telegram bersama pesan peringatan. Setelah terkirim, ada jeda 30 detik sebelum notifikasi berikutnya agar HP tidak dibanjiri pesan.
 
 Status di layar:
 
@@ -261,7 +262,7 @@ Cara menguji: minta relawan yang sehat melakukan gerakan di atas **matras tebal*
 | Jatuh sungguhan tidak terdeteksi | Turunkan `AMBANG_PENURUNAN` (misalnya 0.30 menjadi 0.22). Pastikan juga baris `Sudut` bisa melewati `SUDUT_HORIZONTAL` saat terbaring |
 | Duduk cepat atau membungkuk dianggap jatuh | Naikkan `AMBANG_PENURUNAN` (misalnya 0.35 sampai 0.40) dan/atau `SUDUT_HORIZONTAL` (misalnya 60) |
 | Peringatan terlalu cepat atau terlalu lambat | Ubah `DURASI_TIMER_DIAM` (atau di `.env`) |
-| Orang yang mulai bangun tidak membatalkan peringatan | Turunkan `AMBANG_GERAK` (misalnya 0.18) |
+| Orang yang bergerak di lantai tetap cepat menjadi JATUH | Turunkan `AMBANG_GERAK` (misalnya 0.18) |
 | Orang yang diam tapi sedikit bergetar dianggap bergerak | Naikkan `AMBANG_GERAK` (misalnya 0.35) |
 | Rangka sering hilang atau melompat | Perbaiki pencahayaan, atau naikkan `MODEL_COMPLEXITY` ke 2 (lebih berat) |
 | Tampilan terasa lag | Perkecil `LEBAR_FRAME` (misalnya 480), atau `MODEL_COMPLEXITY` ke 0, atau pakai sub stream kamera |

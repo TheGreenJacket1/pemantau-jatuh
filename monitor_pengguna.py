@@ -19,6 +19,8 @@ import tampilan
 import fitur
 import keamanan_url
 import pengaturan
+import kamera.manager as manajer_kamera
+from kamera.model import LABEL_STATUS, STATUS_BELUM_DIKONFIGURASI, STATUS_KONEKSI_TERPUTUS
 from database import DB
 from engine import MesinDeteksi
 from pengawas import Pengawas
@@ -55,12 +57,11 @@ class PengelolaMonitor:
 
     def _siapkan(self, uid):
         data = self.store.konfigurasi(uid)
-        if not data.get("kamera_url"):
+        kcfg = data.get("kamera_config") or {}
+        jenis = str(kcfg.get("jenis") or "").lower()
+        if not data.get("kamera_url") and jenis != "usb":
             raise HTTPException(409, "Konfigurasi kamera belum disimpan di halaman Akun & Perangkat.")
-        try:
-            alamat = keamanan_url.validasi_alamat(data["kamera_url"])
-        except keamanan_url.URLTidakAman as e:
-            raise HTTPException(422, str(e))
+
         folder = self.root / str(uid)
         capture = folder / "captures"
         folder.mkdir(parents=True, exist_ok=True)
@@ -77,20 +78,65 @@ class PengelolaMonitor:
             "TELEGRAM_CHAT_ID": data.get("telegram_chat_id", ""),
         })
         cfg.update(self.parameter_pengguna(uid))
-        def cari_alamat():
-            return keamanan_url.deteksi_kamera_otomatis(
-                alamat.port, user=data.get("kamera_username") or None,
-                sandi=data.get("kamera_password") or None)
 
-        def simpan_alamat_baru(url):
-            self.store.simpan(uid, kamera_url=url)
+        # Pertahankan jalur SumberKameraAman langsung untuk HTTP IP Webcam dasar agar kompatibel penuh.
+        pakai_http_dasar = (
+            (not jenis or jenis == "http")
+            and kcfg.get("http_mode", "auto") == "auto"
+            and manajer_kamera._apakah_url_ip_webcam_dasar(data.get("kamera_url", ""))
+        )
+        if pakai_http_dasar:
+            try:
+                alamat = keamanan_url.validasi_alamat(data["kamera_url"])
+            except keamanan_url.URLTidakAman as e:
+                raise HTTPException(422, str(e))
 
-        sumber = keamanan_url.SumberKameraAman(
-            alamat, user=data.get("kamera_username") or None,
-            sandi=data.get("kamera_password") or None,
-            pencari_alamat=cari_alamat, on_alamat=simpan_alamat_baru)
+            def cari_alamat():
+                return keamanan_url.deteksi_kamera_otomatis(
+                    alamat.port, user=data.get("kamera_username") or None,
+                    sandi=data.get("kamera_password") or None)
+
+            def simpan_alamat_baru(url):
+                self.store.simpan(uid, kamera_url=url)
+
+            sumber = keamanan_url.SumberKameraAman(
+                alamat, user=data.get("kamera_username") or None,
+                sandi=data.get("kamera_password") or None,
+                pencari_alamat=cari_alamat, on_alamat=simpan_alamat_baru)
+        else:
+            def cari_alamat_http():
+                return keamanan_url.deteksi_kamera_otomatis(
+                    int(kcfg.get("port") or 8080),
+                    user=data.get("kamera_username") or None,
+                    sandi=data.get("kamera_password") or None,
+                )
+
+            def simpan_alamat_http(url):
+                self.store.simpan(uid, kamera_url=url)
+
+            try:
+                sumber = manajer_kamera.buat_sumber_kamera(
+                    data,
+                    user=data.get("kamera_username") or "",
+                    sandi=data.get("kamera_password") or "",
+                    pencari_alamat=cari_alamat_http if jenis == "http" else None,
+                    on_alamat=simpan_alamat_http if jenis == "http" else None,
+                )
+            except keamanan_url.URLTidakAman as e:
+                raise HTTPException(422, str(e))
+
         notifier = TelegramNotifier(data.get("telegram_token", ""), data.get("telegram_chat_id", ""))
         return cfg, sumber, notifier, folder
+
+    def indeks_usb_aktif(self) -> Dict[int, Dict[str, Any]]:
+        hasil: Dict[int, Dict[str, Any]] = {}
+        with self.lock:
+            for item in self.mesin.values():
+                mesin = item.get("mesin")
+                video = getattr(mesin, "video", None) if mesin else None
+                if isinstance(video, manajer_kamera.AdapterUSB) and mesin.hidup():
+                    hasil[video.usb_index] = video.info_koneksi()
+        return hasil
 
     def mulai(self, uid):
         with self.lock:
@@ -292,11 +338,36 @@ def pasang_rute_monitor(app: FastAPI, store, wajib_login):
     @app.get("/api/monitor/status")
     def status(u=Depends(user)):
         item = pengelola.ambil(u["id"])
+        cfg_tersimpan = store.konfigurasi(u["id"])
+        kcfg = cfg_tersimpan.get("kamera_config") or {}
+        kamera_tersimpan = bool(cfg_tersimpan.get("kamera_url") or kcfg.get("jenis") == "usb")
         if not item:
-            return {"jalan": False, "kamera_tersimpan": bool(store.konfigurasi(u["id"]).get("kamera_url"))}
+            kode = STATUS_KONEKSI_TERPUTUS if kamera_tersimpan else STATUS_BELUM_DIKONFIGURASI
+            return {
+                "jalan": False,
+                "memantau": False,
+                "kamera_tersimpan": kamera_tersimpan,
+                "kamera_status_kode": kode,
+                "kamera_status_label": LABEL_STATUS[kode],
+                "kamera_detail": {
+                    "jenis": kcfg.get("jenis", ""),
+                    "status_kode": kode,
+                    "status_label": LABEL_STATUS[kode],
+                    "terhubung": False,
+                    "resolusi": "",
+                    "codec": "",
+                    "fps_sumber": 0.0,
+                    "perangkat_nama": kcfg.get("label_perangkat", ""),
+                },
+            }
         s = item["mesin"].status()
         s["jalan"] = item["mesin"].hidup()
+        s["kamera_tersimpan"] = kamera_tersimpan
         s["peringatan"] = item["pengawas"].peringatan() if item.get("pengawas") else []
+        detail = manajer_kamera.ringkas_info_sumber(getattr(item["mesin"], "video", None), kcfg)
+        s["kamera_status_kode"] = detail.get("status_kode", "")
+        s["kamera_status_label"] = detail.get("status_label", "")
+        s["kamera_detail"] = detail
         return s
 
     @app.post("/api/monitor/mulai")

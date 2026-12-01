@@ -1,7 +1,6 @@
 /* ramah.css | lapisan keterbacaan untuk pengguna lansia dan semua kalangan.
    Dimuat SETELAH gaya halaman, jadi menimpa tanpa mengubah struktur.
-   Dasar: WCAG 2.2 (kontras, ukuran target, fokus), 10 heuristik Nielsen,
-   hukum Fitts (target besar), hukum Hick (pilihan sedikit), bahasa sehari-hari. */
+   Dasar: WCAG 2.2 (kontras, ukuran target, fokus), target sentuh lega, bahasa sehari-hari. */
 
 :root{
   --serif:var(--sans);
@@ -32,10 +31,11 @@ td,th,dd,dt{max-width:none}
 .catatan,.muted,.desk,.kosong,.rincian li,.event .muted,.item .catatan,.notice,.param small,
 #k-hasil li,dl.stat dt,dl.stat dd,table,.tabel,th,td,.peringatan,.lencana,#audio-info,
 .merek-lokasi,.orang small,.orang b,.event b,.item b,.field label,.param label,.param output,
-#params>div label,#params>div output,.cek,.sakelar,.filter label,.angka div,#notice,dialog p{font-size:1rem}
+#params>div label,#params>div output,.cek,.sakelar,.filter label,.angka div,#notice,dialog p,
+.petunjuk,.status-kamera-pesan,.info-kamera-grid dt,.info-kamera-grid dd,.opsi-sumber small{font-size:1rem}
 .catatan,.muted,.desk,.kosong{line-height:1.65}
 .angka b{font-size:2.1rem}
-.lencana{padding:3px 10px;border-width:2px;font-weight:700}
+.lencana,.status-lencana{padding:4px 12px;border-width:2px;font-weight:700}
 
 /* ---- Tautan dan navigasi ---- */
 a{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
@@ -60,9 +60,18 @@ button[aria-pressed=true]:hover:not(:disabled){background:var(--aksen-gelap);bor
 button:disabled{opacity:.6;border-style:dashed}
 .bahaya,.danger{border-color:var(--bahaya)}
 .keluar{min-height:48px;padding:4px 2px 0;font-size:1.05rem;border-bottom-width:4px;border-radius:0}
-.sandi-toggle{min-width:96px;font-size:1rem}
+.sandi-toggle{min-width:110px;font-size:1rem}
 #start,#stop{min-height:64px;font-size:1.15rem;flex:1 1 220px}
 #b{min-height:64px;font-size:1.15rem}
+
+/* ---- Pilihan sumber kamera ramah lansia ---- */
+.pilihan-sumber{grid-template-columns:1fr;gap:12px}
+@media(min-width:640px){.pilihan-sumber{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:900px){.pilihan-sumber{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.opsi-sumber label{min-height:76px;padding:14px 16px;border-width:2px;border-radius:var(--radius);font-size:1.05rem;max-width:none}
+.opsi-sumber input:checked+label{border-width:3px;padding:13px 15px}
+.subpanel-kamera,.status-kamera-kotak{border-width:2px;border-radius:var(--radius);padding:18px}
+.temuan-item{min-height:60px;padding:12px 16px;border-width:2px}
 
 /* ---- Isian formulir ---- */
 input,select,textarea{min-height:var(--kontrol);padding:12px 14px;font-size:1.05rem;border-width:2px;border-radius:var(--radius)}
@@ -126,7 +135,7 @@ details>summary+*{margin-top:10px}
 .tabnav button[aria-pressed=true]{background:none;color:var(--tinta)}
 .tabnav-isi{gap:clamp(20px,4vw,40px)}
 
-/* ---- Pesan umpan balik: cukup besar, bertahan lama, bisa ditutup ---- */
+/* ---- Pesan umpan balik ---- */
 #toast,#notice:not(:empty){font-size:1.1rem;line-height:1.5;padding:18px 26px;border-radius:12px;
   max-width:min(94vw,600px);box-shadow:0 8px 30px rgba(0,0,0,.35);cursor:pointer}
 #toast{bottom:32px}
@@ -162,11 +171,11 @@ dialog .baris button{flex:1 1 180px}
 .panel .ket,#auth-desc{font-size:1.05rem;color:var(--redam)}
 .alt{font-size:1.05rem}
 
-/* ---- Panduan: teks panjang ---- */
+/* ---- Panduan ---- */
 .bagian p,.bagian li{font-size:1.05rem;color:var(--tinta)}
 .bagian li{margin:.7em 0}
 .awas,.nota{font-size:1.05rem;border-left-width:6px;color:var(--tinta)}
-.awas{background:#FBE9E7}
+.awas{background:#FBE9E7;border-left:6px solid var(--bahaya);padding:16px 20px;margin:20px 0;border-radius:0 var(--radius) var(--radius) 0;max-width:70ch}
 .awas strong{color:var(--bahaya)}
 .langkah-cepat{counter-reset:l;list-style:none;padding:0;margin:16px 0}
 .langkah-cepat li{counter-increment:l;position:relative;padding:14px 16px 14px 70px;margin:12px 0;
@@ -187,19 +196,23 @@ dl.stat dt,dl.stat dd{padding:12px 0;border-top-width:2px}
   .ramah-judul{flex:1 1 100%}
 }
 
-/* ---- Kontras tinggi (tombol di bilah atas) ---- */
+/* ---- Kontras tinggi ---- */
 html[data-kontras="tinggi"]{
-  --kertas:#fff;--permukaan:#fff;--tinta:#000;--redam:#000;--garis:#000;--garis-tegas:#000;
+  --kertas:#fff;--permukaan:#fff;--permukaan-halus:#fff;--tinta:#000;--redam:#000;--garis:#000;--garis-tegas:#000;
   --aksen:#0020C2;--aksen-gelap:#00127A;--aksen-lembut:#fff;
-  --aman:#00591F;--waspada:#5A3400;--bahaya:#B00000;--bahaya-lembut:#fff;
+  --aman:#00591F;--aman-lembut:#fff;--waspada:#5A3400;--waspada-lembut:#fff;--bahaya:#B00000;--bahaya-lembut:#fff;
 }
 html[data-kontras="tinggi"] body{background:#fff;color:#000}
 html[data-kontras="tinggi"] .kartu,html[data-kontras="tinggi"] .card,
 html[data-kontras="tinggi"] .panel-status,html[data-kontras="tinggi"] .orang,
-html[data-kontras="tinggi"] .langkah-cepat li{border:3px solid #000;background:#fff}
+html[data-kontras="tinggi"] .langkah-cepat li,html[data-kontras="tinggi"] .subpanel-kamera,
+html[data-kontras="tinggi"] .status-kamera-kotak{border:3px solid #000;background:#fff}
 html[data-kontras="tinggi"] button,html[data-kontras="tinggi"] .tombol,
-html[data-kontras="tinggi"] input,html[data-kontras="tinggi"] select{border:3px solid #000}
-html[data-kontras="tinggi"] .utama,html[data-kontras="tinggi"] button[aria-pressed=true]{background:#0020C2;border-color:#000;color:#fff}
+html[data-kontras="tinggi"] input,html[data-kontras="tinggi"] select,
+html[data-kontras="tinggi"] .opsi-sumber label{border:3px solid #000}
+html[data-kontras="tinggi"] .utama,html[data-kontras="tinggi"] button[aria-pressed=true],
+html[data-kontras="tinggi"] .opsi-sumber input:checked+label{background:#0020C2;border-color:#000;color:#fff}
+html[data-kontras="tinggi"] .opsi-sumber input:checked+label small{color:#fff}
 html[data-kontras="tinggi"] .tapak,html[data-kontras="tinggi"] .tabnav,html[data-kontras="tinggi"] .ramah{background:#fff;border-bottom:3px solid #000}
 html[data-kontras="tinggi"] #status.ok{background:#fff;border:3px solid #00591F}
 html[data-kontras="tinggi"] #status.warn{background:#fff;border:3px solid #5A3400}
@@ -212,17 +225,7 @@ html[data-kontras="tinggi"] a{color:#0020C2}
 
 @media print{.ramah,.skip-link{display:none}}
 
-/* ---- Tambahan ---- */
-.reveal-on-scroll{opacity:1!important;transform:none!important;transition:none!important}   /* tanpa gerak/kemunculan tiba-tiba */
-.awas{border-left:6px solid var(--bahaya);padding:16px 20px;margin:20px 0;border-radius:0 var(--radius) var(--radius) 0;max-width:70ch}
-.lanjutan{padding:0 clamp(20px,3vw,32px) 8px}
-.lanjutan>summary{font-size:1.2rem}
-.lanjutan .kartu{border:0;border-top:2px solid var(--garis);border-radius:0;padding-left:0;padding-right:0;margin-bottom:0}
-.lainnya{margin-top:18px}
-
-/* Target sentuh minimal 48px untuk tautan merek di header */
+.reveal-on-scroll{opacity:1!important;transform:none!important;transition:none!important}
 .merek-nama a{display:inline-flex;align-items:center;min-height:48px}
-
-/* Filter riwayat: jangan meluap di layar sempit */
 .filter label{flex:1 1 16em;min-width:0;flex-wrap:wrap}
 .filter select{flex:1 1 10em;width:100%;max-width:100%;min-width:0}

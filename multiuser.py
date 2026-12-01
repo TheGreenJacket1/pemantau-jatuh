@@ -1,6 +1,7 @@
 """Autentikasi multi-pengguna dan konfigurasi perangkat per akun."""
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -14,14 +15,23 @@ from typing import Optional
 
 import requests
 from cryptography.fernet import Fernet
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 import config
 import tampilan
 from kripto import muat_kripto
 import keamanan_url
+import kamera.manager as manajer_kamera
+from kamera.dasar import GalatKameraTerstruktur
+from kamera.model import (
+    KonfigurasiKamera,
+    LABEL_STATUS,
+    STATUS_BELUM_DIKONFIGURASI,
+    STATUS_KONEKSI_TERPUTUS,
+)
+from kamera.onvif import ambil_info_dan_profil_onvif, temukan_perangkat_onvif
 
 COOKIE = "pemantau_user"
 CSRF = "deteksi-jatuh"
@@ -42,7 +52,33 @@ class MasukIn(BaseModel):
 
 
 class KameraIn(BaseModel):
-    url: str = Field(min_length=1, max_length=300)
+    jenis: str = Field(default="", max_length=24)
+    url: str = Field(default="", max_length=512)
+    host: str = Field(default="", max_length=255)
+    port: Optional[int] = None
+    path: str = Field(default="", max_length=256)
+    rtsp_transport: str = Field(default="tcp", max_length=16)
+    usb_index: int = Field(default=0, ge=0, le=32)
+    usb_nama: str = Field(default="", max_length=160)
+    onvif_xaddr: str = Field(default="", max_length=512)
+    onvif_profile_token: str = Field(default="", max_length=160)
+    onvif_profile_nama: str = Field(default="", max_length=160)
+    dvr_protokol: str = Field(default="rtsp", max_length=16)
+    dvr_merek: str = Field(default="generik", max_length=60)
+    dvr_channel: int = Field(default=1, ge=1, le=256)
+    dvr_substream: int = Field(default=2, ge=1, le=2)
+    http_mode: str = Field(default="auto", max_length=16)
+    label_perangkat: str = Field(default="", max_length=160)
+    username: str = Field(default="", max_length=128)
+    password: str = Field(default="", max_length=256)
+    hapus_password: bool = False
+
+
+class OnvifProfilIn(BaseModel):
+    xaddr: str = Field(default="", max_length=512)
+    host: str = Field(default="", max_length=255)
+    port: Optional[int] = None
+    path: str = Field(default="", max_length=256)
     username: str = Field(default="", max_length=128)
     password: str = Field(default="", max_length=256)
     hapus_password: bool = False
@@ -88,10 +124,19 @@ class PenyimpananPengguna:
             CREATE TABLE IF NOT EXISTS konfigurasi_pengguna (
               pengguna_id INTEGER PRIMARY KEY REFERENCES pengguna(id) ON DELETE CASCADE,
               kamera_url TEXT, kamera_username_enc TEXT, kamera_password_enc TEXT,
+              kamera_config_enc TEXT,
               telegram_token_enc TEXT, telegram_chat_id_enc TEXT, diperbarui TEXT NOT NULL
             );
             """)
+            kolom_ada = {
+                row["name"]
+                for row in self.db.execute("PRAGMA table_info(konfigurasi_pengguna)").fetchall()
+            }
+            if "kamera_config_enc" not in kolom_ada:
+                self.db.execute("ALTER TABLE konfigurasi_pengguna ADD COLUMN kamera_config_enc TEXT")
             self.db.execute("INSERT OR IGNORE INTO migrasi VALUES(1,?)",
+                            (datetime.now(timezone.utc).isoformat(),))
+            self.db.execute("INSERT OR IGNORE INTO migrasi VALUES(2,?)",
                             (datetime.now(timezone.utc).isoformat(),))
             self.db.commit()
 
@@ -162,10 +207,24 @@ class PenyimpananPengguna:
             r = self.db.execute("SELECT * FROM konfigurasi_pengguna WHERE pengguna_id=?", (uid,)).fetchone()
         if not r:
             return {}
+        url = r["kamera_url"] or ""
+        cfg_enc = r["kamera_config_enc"] if "kamera_config_enc" in r.keys() else None
+        cfg_raw = {}
+        if cfg_enc:
+            teks = self.crypto.dekripsi(uid, "kamera_config", cfg_enc)
+            if teks:
+                try:
+                    parsed = json.loads(teks)
+                    if isinstance(parsed, dict):
+                        cfg_raw = parsed
+                except ValueError:
+                    cfg_raw = {}
+        kamera_cfg = KonfigurasiKamera.dari_dict(cfg_raw, url_fallback=url).ke_dict() if (url or cfg_raw) else {}
         return {
-            "kamera_url": r["kamera_url"] or "",
+            "kamera_url": url,
             "kamera_username": self.crypto.dekripsi(uid, "kamera_username", r["kamera_username_enc"]) or "",
             "kamera_password": self.crypto.dekripsi(uid, "kamera_password", r["kamera_password_enc"]) or "",
+            "kamera_config": kamera_cfg,
             "telegram_token": self.crypto.dekripsi(uid, "telegram_token", r["telegram_token_enc"]) or "",
             "telegram_chat_id": self.crypto.dekripsi(uid, "telegram_chat_id", r["telegram_chat_id_enc"]) or "",
         }
@@ -174,15 +233,19 @@ class PenyimpananPengguna:
         sekarang = self.konfigurasi(uid)
         sekarang.update(nilai)
         enc = lambda kolom: self.crypto.enkripsi(uid, kolom, sekarang.get(kolom))
+        cfg_dict = sekarang.get("kamera_config")
+        cfg_json = json.dumps(cfg_dict, ensure_ascii=False) if isinstance(cfg_dict, dict) and cfg_dict else ""
+        cfg_enc = self.crypto.enkripsi(uid, "kamera_config", cfg_json)
         with self.kunci:
             self.db.execute("""INSERT INTO konfigurasi_pengguna
-              (pengguna_id,kamera_url,kamera_username_enc,kamera_password_enc,telegram_token_enc,telegram_chat_id_enc,diperbarui)
-              VALUES(?,?,?,?,?,?,?) ON CONFLICT(pengguna_id) DO UPDATE SET
+              (pengguna_id,kamera_url,kamera_username_enc,kamera_password_enc,kamera_config_enc,telegram_token_enc,telegram_chat_id_enc,diperbarui)
+              VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(pengguna_id) DO UPDATE SET
               kamera_url=excluded.kamera_url,kamera_username_enc=excluded.kamera_username_enc,
-              kamera_password_enc=excluded.kamera_password_enc,telegram_token_enc=excluded.telegram_token_enc,
+              kamera_password_enc=excluded.kamera_password_enc,kamera_config_enc=excluded.kamera_config_enc,
+              telegram_token_enc=excluded.telegram_token_enc,
               telegram_chat_id_enc=excluded.telegram_chat_id_enc,diperbarui=excluded.diperbarui""",
               (uid, sekarang.get("kamera_url") or None, enc("kamera_username"), enc("kamera_password"),
-               enc("telegram_token"), enc("telegram_chat_id"), datetime.now(timezone.utc).isoformat()))
+               cfg_enc, enc("telegram_token"), enc("telegram_chat_id"), datetime.now(timezone.utc).isoformat()))
             self.db.commit()
 
     def tutup(self):
@@ -202,6 +265,7 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
     gagal_daftar = defaultdict(deque)
     aksi_jaringan = {}
     deteksi_berjalan = set()
+    pratinjau_uji = {}
     lock = threading.Lock()
     JENDELA = 300
     BATAS_IP = 5
@@ -332,31 +396,46 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
     @app.get("/api/akun/konfigurasi")
     def baca_konfigurasi(user=Depends(wajib_login)):
         c = store.konfigurasi(user["id"])
+        kcfg = c.get("kamera_config") or {}
         return {"kamera_url": c["kamera_url"], "kamera_username": c["kamera_username"],
                 "kamera_password_tersimpan": bool(c["kamera_password"]),
+                "kamera_jenis": kcfg.get("jenis", "http" if c["kamera_url"] else ""),
+                "kamera_config": kcfg,
                 "telegram_token_tersimpan": bool(c["telegram_token"]),
                 "telegram_chat_id": c["telegram_chat_id"]}
 
     @app.put("/api/akun/konfigurasi/kamera")
     def simpan_kamera(data: KameraIn, user=Depends(wajib_aksi)):
+        lama = store.konfigurasi(user["id"])
         try:
-            alamat = keamanan_url.validasi_alamat(data.url)
+            url_bersih, user_bersih, sandi_baru, kcfg = manajer_kamera.normalisasi_input_simpan(
+                data.model_dump(),
+                sandi_lama=lama.get("kamera_password", ""),
+            )
         except keamanan_url.URLTidakAman as e:
             raise HTTPException(422, str(e))
-        lama = store.konfigurasi(user["id"])
-        sandi_baru = "" if data.hapus_password else (data.password or lama["kamera_password"])
-        store.simpan(user["id"], kamera_url=alamat.basis,
-                     kamera_username=data.username.strip(),
-                     kamera_password=sandi_baru)
+        store.simpan(
+            user["id"],
+            kamera_url=url_bersih,
+            kamera_username=user_bersih,
+            kamera_password=sandi_baru,
+            kamera_config=kcfg,
+        )
+        with lock:
+            pratinjau_uji.pop(user["id"], None)
         monitor = getattr(app.state, "pengelola_monitor", None)
-        if monitor: monitor.berhenti(user["id"])
-        return {"ok": True, "kamera_url": alamat.basis}
+        if monitor:
+            monitor.berhenti(user["id"])
+        return {"ok": True, "kamera_url": url_bersih, "kamera_jenis": kcfg.get("jenis", "http"), "kamera_config": kcfg}
 
     @app.delete("/api/akun/konfigurasi/kamera")
     def hapus_kamera(user=Depends(wajib_aksi)):
-        store.simpan(user["id"], kamera_url="", kamera_username="", kamera_password="")
+        store.simpan(user["id"], kamera_url="", kamera_username="", kamera_password="", kamera_config={})
+        with lock:
+            pratinjau_uji.pop(user["id"], None)
         monitor = getattr(app.state, "pengelola_monitor", None)
-        if monitor: monitor.berhenti(user["id"])
+        if monitor:
+            monitor.berhenti(user["id"])
         return {"ok": True}
 
     @app.put("/api/akun/konfigurasi/telegram")
@@ -369,9 +448,10 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
             raise HTTPException(422, "Chat ID harus berupa angka (ID grup boleh negatif).")
         store.simpan(user["id"], telegram_token=token, telegram_chat_id=chat,
                      kamera_url=lama["kamera_url"], kamera_username=lama["kamera_username"],
-                     kamera_password=lama["kamera_password"])
+                     kamera_password=lama["kamera_password"], kamera_config=lama.get("kamera_config") or {})
         monitor = getattr(app.state, "pengelola_monitor", None)
-        if monitor: monitor.berhenti(user["id"])
+        if monitor:
+            monitor.berhenti(user["id"])
         return {"ok": True}
 
     @app.delete("/api/akun/konfigurasi/telegram")
@@ -379,10 +459,61 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
         lama = store.konfigurasi(user["id"])
         store.simpan(user["id"], telegram_token="", telegram_chat_id="",
                      kamera_url=lama["kamera_url"], kamera_username=lama["kamera_username"],
-                     kamera_password=lama["kamera_password"])
+                     kamera_password=lama["kamera_password"], kamera_config=lama.get("kamera_config") or {})
         monitor = getattr(app.state, "pengelola_monitor", None)
-        if monitor: monitor.berhenti(user["id"])
+        if monitor:
+            monitor.berhenti(user["id"])
         return {"ok": True}
+
+    @app.get("/api/akun/kamera/usb")
+    def daftar_usb(user=Depends(wajib_login)):
+        monitor = getattr(app.state, "pengelola_monitor", None)
+        aktif = monitor.indeks_usb_aktif() if monitor and hasattr(monitor, "indeks_usb_aktif") else {}
+        return {
+            "usb_diizinkan": manajer_kamera.usb_diizinkan(),
+            "perangkat": manajer_kamera.daftar_usb_terdeteksi(indeks_aktif=aktif),
+            "dvr_preset": manajer_kamera.daftar_preset_dvr(),
+        }
+
+    @app.post("/api/akun/kamera/onvif/temukan")
+    def onvif_temukan(user=Depends(wajib_aksi)):
+        uid = user["id"]
+        _batas_jaringan(uid, "onvif_temukan", 2.0)
+        with lock:
+            if uid in deteksi_berjalan:
+                raise HTTPException(429, "Pemindaian perangkat sedang berlangsung.")
+            deteksi_berjalan.add(uid)
+        try:
+            perangkat = temukan_perangkat_onvif(timeout=2.5)
+            return {"ok": True, "perangkat": perangkat}
+        finally:
+            with lock:
+                deteksi_berjalan.discard(uid)
+
+    @app.post("/api/akun/kamera/onvif/profil")
+    def onvif_profil(data: OnvifProfilIn, user=Depends(wajib_aksi)):
+        uid = user["id"]
+        _batas_jaringan(uid, "onvif_profil", 1.0)
+        lama = store.konfigurasi(uid)
+        sandi = "" if data.hapus_password else (data.password or lama.get("kamera_password", ""))
+        target = (data.xaddr or "").strip() or (data.host or "").strip()
+        if not target:
+            raise HTTPException(422, "Alamat IP atau URL layanan ONVIF wajib diisi.")
+        try:
+            hasil = ambil_info_dan_profil_onvif(
+                target,
+                port=data.port,
+                path=data.path,
+                user=data.username.strip() or lama.get("kamera_username", ""),
+                sandi=sandi,
+                timeout=6.0,
+            )
+            return {"ok": True, **hasil}
+        except keamanan_url.URLTidakAman as e:
+            raise HTTPException(422, str(e))
+        except GalatKameraTerstruktur as g:
+            kode_http = 401 if g.status_kode == "autentikasi_gagal" else 422
+            raise HTTPException(kode_http, g.pesan)
 
     @app.post("/api/akun/kamera/deteksi")
     def deteksi_kamera(user=Depends(wajib_aksi)):
@@ -395,7 +526,7 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
         try:
             c = store.konfigurasi(uid)
             port = 8080
-            if c.get("kamera_url"):
+            if c.get("kamera_url") and c["kamera_url"].lower().startswith(("http://", "https://")):
                 try:
                     port = keamanan_url.urai_url(c["kamera_url"]).port
                 except keamanan_url.URLTidakAman:
@@ -405,29 +536,124 @@ def pasang_rute(app: FastAPI) -> PenyimpananPengguna:
                                                            sandi=c.get("kamera_password") or None)
             except keamanan_url.GagalKamera as e:
                 raise HTTPException(404, str(e))
-            store.simpan(uid, kamera_url=url)
+            kcfg = KonfigurasiKamera.dari_dict({"jenis": "http", "url": url}).ke_dict()
+            store.simpan(uid, kamera_url=url, kamera_config=kcfg)
             monitor = getattr(app.state, "pengelola_monitor", None)
             if monitor:
                 monitor.berhenti(uid)
-            return {"ok": True, "kamera_url": url, "pesan": "Kamera ditemukan dan alamatnya disimpan otomatis."}
+            return {"ok": True, "kamera_url": url, "kamera_jenis": "http", "kamera_config": kcfg,
+                    "pesan": "Kamera ditemukan dan alamatnya disimpan otomatis."}
         finally:
             with lock:
                 deteksi_berjalan.discard(uid)
 
     @app.post("/api/akun/kamera/uji")
-    def uji_kamera(user=Depends(wajib_aksi)):
-        _batas_jaringan(user["id"], "uji_kamera", 1.0)
-        c = store.konfigurasi(user["id"])
-        if not c["kamera_url"]: raise HTTPException(409, "Simpan alamat kamera terlebih dahulu.")
-        try:
-            alamat = keamanan_url.validasi_alamat(c["kamera_url"])
-            try:
-                gambar = keamanan_url.baca_snapshot(alamat, user=c["kamera_username"], sandi=c["kamera_password"])
-            except keamanan_url.HalamanTidakAda:
-                gambar = keamanan_url.baca_frame_video(alamat, user=c["kamera_username"], sandi=c["kamera_password"])
-            return {"ok": True, "pesan": "Kamera terhubung dan mengirim gambar JPEG.", "byte": len(gambar)}
-        except (keamanan_url.URLTidakAman, keamanan_url.GagalKamera) as e:
-            raise HTTPException(422, str(e))
+    def uji_kamera(data: Optional[KameraIn] = Body(default=None), user=Depends(wajib_aksi)):
+        uid = user["id"]
+        _batas_jaringan(uid, "uji_kamera", 1.0)
+        c = store.konfigurasi(uid)
+        pakai_form = bool(data and (data.jenis or data.url or data.host or data.onvif_xaddr))
+        if pakai_form and data is not None:
+            konfig = data.model_dump()
+            user_uji = data.username.strip() or c.get("kamera_username", "")
+            sandi_uji = "" if data.hapus_password else (data.password or c.get("kamera_password", ""))
+            if not konfig.get("url") and not konfig.get("host") and not konfig.get("onvif_xaddr") and konfig.get("jenis") != "usb":
+                raise HTTPException(409, "Isi alamat atau pilih perangkat kamera terlebih dahulu.")
+        else:
+            kcfg = c.get("kamera_config") or {}
+            if not c.get("kamera_url") and kcfg.get("jenis") != "usb":
+                raise HTTPException(409, "Simpan alamat kamera terlebih dahulu.")
+            konfig = dict(kcfg)
+            if c.get("kamera_url") and not konfig.get("url"):
+                konfig["url"] = c["kamera_url"]
+            user_uji = c.get("kamera_username", "")
+            sandi_uji = c.get("kamera_password", "")
+
+        monitor = getattr(app.state, "pengelola_monitor", None)
+        item = monitor.ambil(uid) if monitor else None
+        adaptor_aktif = item["mesin"].video if item and item.get("mesin") else None
+        res = manajer_kamera.uji_koneksi_kamera(
+            konfig,
+            user=user_uji,
+            sandi=sandi_uji,
+            adaptor_aktif=adaptor_aktif,
+        )
+        if res.ok and res.pratinjau_jpeg:
+            with lock:
+                if len(pratinjau_uji) > 100:
+                    pratinjau_uji.clear()
+                pratinjau_uji[uid] = res.pratinjau_jpeg
+        if not res.ok:
+            return JSONResponse(
+                {"detail": res.pesan, **res.ke_respon_api(sertakan_data_url=False)},
+                status_code=422,
+            )
+        return res.ke_respon_api(sertakan_data_url=True)
+
+    @app.get("/api/akun/kamera/pratinjau.jpg")
+    def pratinjau_kamera(user=Depends(wajib_login)):
+        uid = user["id"]
+        monitor = getattr(app.state, "pengelola_monitor", None)
+        item = monitor.ambil(uid) if monitor else None
+        if item and item.get("mesin") and item["mesin"].hidup():
+            jpg = item["mesin"].jpeg_terbaru()
+            if jpg:
+                return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+        with lock:
+            cached = pratinjau_uji.get(uid)
+        if not cached:
+            raise HTTPException(404, "Belum ada gambar pratinjau kamera.")
+        return Response(cached, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/akun/kamera/status")
+    def status_kamera_akun(user=Depends(wajib_login)):
+        uid = user["id"]
+        c = store.konfigurasi(uid)
+        kcfg = c.get("kamera_config") or {}
+        tersimpan = bool(c.get("kamera_url") or kcfg.get("jenis") == "usb")
+        monitor = getattr(app.state, "pengelola_monitor", None)
+        item = monitor.ambil(uid) if monitor else None
+        if not item:
+            kode = STATUS_KONEKSI_TERPUTUS if tersimpan else STATUS_BELUM_DIKONFIGURASI
+            pesan = (
+                "Kamera tersimpan, belum dihubungkan. Klik Hubungkan untuk memulai."
+                if tersimpan
+                else "Belum ada kamera yang dikonfigurasi."
+            )
+            return {
+                "jalan": False,
+                "memantau": False,
+                "kamera_tersimpan": tersimpan,
+                "kamera_jenis": kcfg.get("jenis", ""),
+                "kamera_status_kode": kode,
+                "kamera_status_label": LABEL_STATUS[kode],
+                "pesan": pesan,
+                "kamera_detail": {
+                    "jenis": kcfg.get("jenis", ""),
+                    "status_kode": kode,
+                    "status_label": LABEL_STATUS[kode],
+                    "pesan": pesan,
+                    "terhubung": False,
+                    "resolusi": "",
+                    "codec": "",
+                    "fps_sumber": 0.0,
+                    "perangkat_nama": kcfg.get("label_perangkat", ""),
+                },
+            }
+        mesin = item["mesin"]
+        s = mesin.status()
+        detail = manajer_kamera.ringkas_info_sumber(getattr(mesin, "video", None), kcfg)
+        return {
+            "jalan": mesin.hidup(),
+            "memantau": bool(s.get("memantau")),
+            "kamera_tersimpan": tersimpan,
+            "kamera_jenis": detail.get("jenis") or kcfg.get("jenis", ""),
+            "kamera_status_kode": detail["status_kode"],
+            "kamera_status_label": detail["status_label"],
+            "pesan": detail.get("pesan") or s.get("pesan_sistem") or s.get("kamera", ""),
+            "fps": s.get("fps", 0.0),
+            "kamera_detail": detail,
+        }
 
     @app.post("/api/akun/telegram/uji")
     def uji_telegram(user=Depends(wajib_aksi)):

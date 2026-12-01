@@ -15,3 +15,27 @@
     observer.observe(node);
   });
 })();
+
+/* ---------- kamera langsung: opsi layar penuh ---------- */
+(() => {
+  const kartu = document.querySelector('.kartu-kamera');
+  const tombol = document.getElementById('kamera-fullscreen');
+  if (!kartu || !tombol) return;
+  const req = kartu.requestFullscreen || kartu.webkitRequestFullscreen;
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  if (!req || !exit) { tombol.hidden = true; return; }
+  const aktif = () => document.fullscreenElement === kartu || document.webkitFullscreenElement === kartu;
+  const perbarui = () => {
+    const on = aktif();
+    tombol.setAttribute('aria-pressed', String(on));
+    tombol.textContent = on ? 'Keluar layar penuh' : 'Layar penuh';
+  };
+  tombol.addEventListener('click', () => {
+    try {
+      if (aktif()) { const p = exit.call(document); if (p && p.catch) p.catch(() => {}); }
+      else { const p = req.call(kartu); if (p && p.catch) p.catch(() => {}); }
+    } catch (e) { /* pengguna membatalkan */ }
+  });
+  document.addEventListener('fullscreenchange', perbarui);
+  document.addEventListener('webkitfullscreenchange', perbarui);
+})();

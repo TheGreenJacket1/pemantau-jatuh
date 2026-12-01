@@ -79,6 +79,32 @@ IDX_GERAK = (0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26)
 # Jika jarak waktu antar-frame yang diproses lebih besar dari ini (detik), riwayat gerak dibuang.
 JEDA_FRAME_TERLALU_BESAR = 1.0
 
+# Lebar satu jendela rata-rata posisi sendi untuk mengukur gerak (detik). Lihat DetektorJatuh._hitung_gerak.
+JENDELA_GERAK = 0.4
+# Sudut torso di bawah ini dianggap benar-benar tegak (berdiri/duduk tegak).
+SUDUT_TEGAK = 30.0
+# Tinggi kotak tubuh dibagi panjang torso (bahu-pinggul). Berdiri sekitar 3, duduk sekitar 2.
+# Di atas nilai ini dianggap berdiri. Tidak tergantung jarak orang ke kamera.
+RASIO_TINGGI_BERDIRI = 2.5
+# Untuk membatalkan peringatan, tinggi tubuh harus minimal sekian kali tinggi acuan (berdiri hampir penuh).
+RASIO_TINGGI_PULIH = 0.7
+
+
+def teks_alasan_jatuh(detektor) -> str:
+    """Alasan status JATUH untuk pesan Telegram."""
+    if detektor.pesan.startswith("Tidak bangun"):
+        return detektor.pesan.lower().replace("tidak bangun", "tidak bisa berdiri", 1)
+    return f"terbaring diam selama {config.DURASI_TIMER_DIAM:.0f} detik setelah penurunan posisi mendadak"
+
+
+def _sedang_berdiri(hasil) -> bool:
+    return hasil.panjang_torso > 1.0 and hasil.tinggi >= RASIO_TINGGI_BERDIRI * hasil.panjang_torso
+
+
+def _cfg(nama, bawaan):
+    """Baca parameter config yang mungkin belum ada di config lama/tiruan."""
+    return getattr(config, nama, bawaan)
+
 # Sambungan 33 titik BlazePose (dipakai bila atribut MediaPipe tidak tersedia).
 _KONEKSI_POSE_BAWAAN = (
     (0, 1), (1, 2), (2, 3), (3, 7), (0, 4), (4, 5), (5, 6), (6, 8), (9, 10),
@@ -418,7 +444,7 @@ class DetektorJatuh:
 
     - WASPADA  : tubuh terbaring, tetapi tidak didahului penurunan mendadak (mis. rebahan biasa).
     - VALIDASI : penurunan mendadak + terbaring. Timer diam berjalan. Dibatalkan jika orang
-                 bangun atau bergerak aktif.
+                 bangun. Jika orang bergerak aktif di lantai, timer diulang dari awal.
     - JATUH    : timer habis dan tubuh tetap diam.
     """
 
@@ -438,8 +464,12 @@ class DetektorJatuh:
         self._buf_y = deque(maxlen=3)
         self._waktu_penurunan: Optional[float] = None
         self._titik_lalu = None
+        self._riwayat_titik = deque()          # (t, {idx: (x, y)}) untuk gerak yang tahan jitter
+        self._tegak_t: Optional[float] = None  # waktu terakhir benar-benar tegak
+        self._tegak_y: Optional[float] = None  # posisi Y torso saat itu
         self._waktu_lalu: Optional[float] = None
         self._mulai_validasi: Optional[float] = None
+        self._mulai_jatuh: Optional[float] = None    # awal indikasi jatuh; TIDAK diulang oleh gerakan
         self._gerak_terakumulasi = 0.0
         self._mulai_tegak: Optional[float] = None
         self._waktu_pose_terakhir: Optional[float] = None
@@ -456,12 +486,13 @@ class DetektorJatuh:
         dt = None if self._waktu_lalu is None else t - self._waktu_lalu
         if dt is not None and dt > JEDA_FRAME_TERLALU_BESAR:
             # Ada celah waktu besar (misal koneksi putus): data lama tidak lagi relevan.
+            # Riwayat Y TIDAK dibuang: pose sering hilang sesaat justru ketika orang jatuh (gerak cepat/blur).
             self._titik_lalu = None
-            self._riwayat_y.clear()
-            self._buf_y.clear()
+            self._riwayat_titik.clear()
             dt = None
 
         self._waktu_pose_terakhir = t
+        self._waktu_sekarang = t
         self._perbarui_tinggi_acuan(hasil)
         if not hasil.horizontal and hasil.sudut_3d is not None and self.tinggi_acuan:
             # Deteksi jatuh ke arah sumbu kamera (foreshortening 2D): sudut 3D miring dan proyeksi tubuh memendek tajam.
@@ -491,28 +522,51 @@ class DetektorJatuh:
             self.tinggi_acuan = hasil.tinggi
         elif hasil.tinggi > self.tinggi_acuan:
             self.tinggi_acuan = 0.7 * self.tinggi_acuan + 0.3 * hasil.tinggi
-        elif hasil.kaki_terlihat and hasil.sudut_torso < 20.0:
+        elif hasil.kaki_terlihat and hasil.sudut_torso < 20.0 and _sedang_berdiri(hasil):
             # Berdiri penuh menjauh dari kamera: adaptasi lebih cepat tanpa mengecil saat jongkok/tertutup meja.
+            # Syarat _sedang_berdiri mencegah acuan ikut mengecil saat orang duduk lama.
             self.tinggi_acuan = 0.96 * self.tinggi_acuan + 0.04 * hasil.tinggi
         else:
             self.tinggi_acuan = 0.995 * self.tinggi_acuan + 0.005 * hasil.tinggi
 
     def _hitung_gerak(self, hasil: HasilPose, dt: Optional[float]) -> None:
-        """Kecepatan gerak sendi dalam satuan tinggi-tubuh per detik (rata-rata hingga 3 sendi tercepat)."""
-        titik = hasil.titik_gerak
-        if self._titik_lalu is not None and dt and dt > 0.005 and self.tinggi_acuan:
-            jarak = []
-            for idx, (x, y) in titik.items():
-                if idx in self._titik_lalu:
-                    px, py = self._titik_lalu[idx]
-                    jarak.append(math.hypot(x - px, y - py))
-            if jarak:
-                tercepat = sorted(jarak, reverse=True)[:3]
-                kecepatan = (sum(tercepat) / len(tercepat)) / self.tinggi_acuan / dt
-                self.kecepatan_gerak = 0.5 * self.kecepatan_gerak + 0.5 * kecepatan
-            else:
-                self.kecepatan_gerak *= 0.5
-        self._titik_lalu = titik
+        """Kecepatan gerak sendi dalam satuan tinggi-tubuh per detik.
+
+        Posisi tiap sendi dirata-rata dalam dua jendela waktu yang berurutan, lalu dibandingkan. Cara ini meredam
+        getaran (jitter) titik MediaPipe yang besar saat orang terbaring: kode lama membandingkan frame ke frame,
+        sehingga orang yang terbaring DIAM terbaca "bergerak aktif" dan timer validasi selalu dibatalkan.
+        """
+        self._titik_lalu = hasil.titik_gerak
+        self._riwayat_titik.append((self._waktu_sekarang, dict(hasil.titik_gerak)))
+        batas = self._waktu_sekarang - 2 * JENDELA_GERAK
+        while self._riwayat_titik and self._riwayat_titik[0][0] < batas:
+            self._riwayat_titik.popleft()
+        if not self.tinggi_acuan or len(self._riwayat_titik) < 4:
+            self.kecepatan_gerak *= 0.5
+            return
+        tengah = self._waktu_sekarang - JENDELA_GERAK
+        baru = [d for (tt, d) in self._riwayat_titik if tt > tengah]
+        lama = [d for (tt, d) in self._riwayat_titik if tt <= tengah]
+        t_baru = [tt for (tt, _) in self._riwayat_titik if tt > tengah]
+        t_lama = [tt for (tt, _) in self._riwayat_titik if tt <= tengah]
+        if len(baru) < 2 or len(lama) < 2:
+            self.kecepatan_gerak *= 0.5
+            return
+        selang = sum(t_baru) / len(t_baru) - sum(t_lama) / len(t_lama)
+        if selang <= 0.05:
+            return
+        jarak = []
+        for idx in IDX_GERAK:
+            pb = [d[idx] for d in baru if idx in d]
+            pl = [d[idx] for d in lama if idx in d]
+            if len(pb) >= 2 and len(pl) >= 2:
+                jarak.append(math.hypot(sum(p[0] for p in pb) / len(pb) - sum(p[0] for p in pl) / len(pl),
+                                        sum(p[1] for p in pb) / len(pb) - sum(p[1] for p in pl) / len(pl)))
+        if not jarak:
+            self.kecepatan_gerak *= 0.5
+            return
+        tercepat = sorted(jarak, reverse=True)[:3]
+        self.kecepatan_gerak = (sum(tercepat) / len(tercepat)) / self.tinggi_acuan / selang
 
     def _deteksi_penurunan(self, hasil: HasilPose, t: float) -> None:
         """Tandai jika titik tengah torso turun cepat dalam jendela waktu singkat."""
@@ -531,6 +585,18 @@ class DetektorJatuh:
         if turun >= config.AMBANG_PENURUNAN:
             self._waktu_penurunan = t
 
+        # Bukti cadangan: dari postur berdiri menjadi terbaring dalam waktu singkat sambil torso turun.
+        # Menangkap jatuh yang lebih lambat dari jendela penurunan, atau saat pose sempat hilang di tengah jatuh.
+        # Rebahan biasa (duduk dulu, lalu berbaring perlahan) butuh waktu lebih lama, jadi tidak ikut terpicu.
+        if not hasil.horizontal and hasil.sudut_torso < SUDUT_TEGAK and _sedang_berdiri(hasil):
+            # Hanya saat BERDIRI. Orang yang duduk lalu berbaring tidak dihitung.
+            self._tegak_t, self._tegak_y = t, y
+        elif (hasil.horizontal and self._tegak_t is not None
+              and t - self._tegak_t <= _cfg("JENDELA_TRANSISI_JATUH", 1.0)
+              and (y - self._tegak_y) / self.tinggi_acuan >= 0.5 * config.AMBANG_PENURUNAN):
+            self._waktu_penurunan = t
+            self.penurunan_terakhir = max(turun, (y - self._tegak_y) / self.tinggi_acuan)
+
     def _jalankan_status(self, hasil: HasilPose, t: float, dt: Optional[float]) -> bool:
         if self.status in (STATUS_AMAN, STATUS_WASPADA):
             penurunan_baru = (
@@ -540,6 +606,7 @@ class DetektorJatuh:
             if hasil.horizontal and penurunan_baru:
                 self.status = STATUS_VALIDASI
                 self._mulai_validasi = t
+                self._mulai_jatuh = t
                 self._gerak_terakumulasi = 0.0
                 self._mulai_tegak = None
                 self.sisa_timer = config.DURASI_TIMER_DIAM
@@ -556,31 +623,45 @@ class DetektorJatuh:
             return False
 
         if self.status == STATUS_VALIDASI:
-            # a) Orang bangun / kembali tegak secara terus-menerus -> batalkan
-            if not hasil.horizontal:
+            # a) Orang BERDIRI lagi secara terus-menerus -> batalkan.
+            #    Setengah duduk, duduk di lantai, atau meringkuk sambil memegang bagian tubuh yang sakit
+            #    BUKAN tanda pulih, jadi tidak membatalkan peringatan.
+            if self._berdiri_lagi(hasil):
                 if self._mulai_tegak is None:
                     self._mulai_tegak = t
                 elif t - self._mulai_tegak >= config.DURASI_BANGUN_BATAL:
-                    self._batalkan("Lansia kembali berdiri/duduk tegak")
+                    self._batalkan("Lansia kembali berdiri")
                     return False
             else:
                 self._mulai_tegak = None
 
-            # b) Gerakan aktif -> batalkan (abaikan sesaat setelah benturan)
+            # Batas waktu: korban yang tidak juga berdiri setelah sekian detik dianggap JATUH,
+            # walaupun terus bergerak (meronta, memegang bagian yang sakit, mencoba bangun tapi gagal).
+            if self._cek_batas_tidak_bangun(t):
+                return True
+
+            # b) Gerakan aktif -> ulangi timer (abaikan sesaat setelah benturan)
             if dt is not None and (t - self._mulai_validasi) >= config.JEDA_ABAIKAN_GERAK:
                 if self.kecepatan_gerak >= config.AMBANG_GERAK:
                     self._gerak_terakumulasi += dt
                 else:
                     self._gerak_terakumulasi = max(0.0, self._gerak_terakumulasi - 0.5 * dt)
                 if self._gerak_terakumulasi >= config.DURASI_GERAK_BATAL:
-                    self._batalkan("Terdeteksi pergerakan aktif")
+                    # Orang yang jatuh lalu bergerak di lantai (meronta, mencoba bangun) BELUM tentu aman.
+                    # Kode lama langsung kembali ke AMAN lalu WASPADA dan tidak pernah bisa menjadi JATUH lagi.
+                    # Sekarang timer diulang dari awal; peringatan dibatalkan hanya bila orang kembali tegak.
+                    self._mulai_validasi = t
+                    self._gerak_terakumulasi = 0.0
+                    self.sisa_timer = config.DURASI_TIMER_DIAM
+                    self.pesan = "Masih bergerak di lantai. Timer diam diulang."
                     return False
 
             # c) Timer habis dan tetap diam -> JATUH
             return self._cek_timer(t)
 
         if self.status == STATUS_JATUH:
-            if not hasil.horizontal:
+            # Hanya kembali AMAN bila korban benar-benar berdiri, bukan sekadar duduk di lantai.
+            if self._berdiri_lagi(hasil):
                 if self._mulai_tegak is None:
                     self._mulai_tegak = t
                 elif t - self._mulai_tegak >= config.DURASI_PULIH_OTOMATIS:
@@ -589,6 +670,23 @@ class DetektorJatuh:
             else:
                 self._mulai_tegak = None
         return False
+
+    def _berdiri_lagi(self, hasil: HasilPose) -> bool:
+        """True bila orang benar-benar berdiri: tegak, proporsi tubuh berdiri, dan tinggi tubuh hampir penuh."""
+        if hasil.horizontal or hasil.sudut_torso >= SUDUT_TEGAK or not _sedang_berdiri(hasil):
+            return False
+        return not self.tinggi_acuan or hasil.tinggi >= RASIO_TINGGI_PULIH * self.tinggi_acuan
+
+    def _cek_batas_tidak_bangun(self, t: float) -> bool:
+        batas = _cfg("DURASI_MAKS_TIDAK_BANGUN", 20.0)
+        if self._mulai_jatuh is None or batas <= 0 or t - self._mulai_jatuh < batas:
+            return False
+        self.status = STATUS_JATUH
+        self.sisa_timer = 0.0
+        self._mulai_tegak = None
+        self.pesan = f"Tidak bangun selama {batas:.0f} detik setelah jatuh"
+        log.error("JATUH TERDETEKSI: tidak bangun selama %.0f detik setelah jatuh.", batas)
+        return True
 
     def _cek_timer(self, t: float) -> bool:
         berlalu = t - self._mulai_validasi
@@ -608,6 +706,7 @@ class DetektorJatuh:
         self.pesan = alasan
         self.sisa_timer = 0.0
         self._mulai_validasi = None
+        self._mulai_jatuh = None
         self._mulai_tegak = None
         self._gerak_terakumulasi = 0.0
         self._waktu_penurunan = None
@@ -625,10 +724,9 @@ class DetektorJatuh:
         if self.status == STATUS_JATUH:
             return False   # orang mungkin tertutup perabot; pertahankan peringatan
         if self.status == STATUS_VALIDASI:
-            if hilang > config.BATAS_POSE_HILANG:
-                self._batalkan("Orang tidak terlihat lagi di kamera")
-                return False
-            return self._cek_timer(t)
+            # Korban yang meringkuk atau tertutup perabot sering tidak terbaca MediaPipe. Itu bukan tanda pulih,
+            # jadi peringatan TIDAK dibatalkan; timer tetap berjalan. (Orang yang bangun akan terlihat berdiri dulu.)
+            return self._cek_batas_tidak_bangun(t) or self._cek_timer(t)
         if hilang > config.BATAS_POSE_HILANG:
             self.status = STATUS_AMAN
             self.pesan = "Tidak ada orang terdeteksi"
@@ -679,7 +777,10 @@ class PelacakMultiOrang:
             for idx, hasil in enumerate(daftar_hasil):
                 nx, ny = hasil.pusat_torso
                 jarak_relatif = math.hypot(nx - px, ny - py) / skala
-                if jarak_relatif <= 1.2:
+                # Korban yang sedang divalidasi/jatuh boleh "bergeser" lebih jauh (berguling, meringkuk, pose
+                # sempat hilang) tanpa berganti ID, karena ID baru berarti riwayat jatuhnya hilang.
+                batas_cocok = 2.0 if item.detektor.status in (STATUS_VALIDASI, STATUS_JATUH) else 1.2
+                if jarak_relatif <= batas_cocok:
                     kandidat_cocok.append((jarak_relatif, id_orang, idx))
 
         kandidat_cocok.sort(key=lambda x: x[0])
@@ -707,8 +808,11 @@ class PelacakMultiOrang:
         for id_orang, item in self.orang.items():
             if id_orang not in id_terpakai:
                 item.terlihat_sekarang = False
-                item.detektor.perbarui(None, t)
-                if (t - item.waktu_terlihat) > (config.BATAS_POSE_HILANG * 2) and item.detektor.status != STATUS_JATUH:
+                # Status bisa berubah menjadi JATUH saat korban tidak terlihat (tertutup perabot).
+                # Dulu hasilnya dibuang sehingga notifikasi dan foto bukti tidak pernah dikirim.
+                if item.detektor.perbarui(None, t):
+                    baru_jatuh.append(item)
+                if (t - item.waktu_terlihat) > (config.BATAS_POSE_HILANG * 2) and item.detektor.status not in (STATUS_VALIDASI, STATUS_JATUH):
                     id_hapus.append(id_orang)
         for id_orang in id_hapus:
             del self.orang[id_orang]
@@ -806,7 +910,7 @@ def gambar_hud(frame, pelacak: PelacakMultiOrang, *, fps: float,
     cv2.putText(frame, judul, (10, 30), font, 0.85, (255, 255, 255), 2, cv2.LINE_AA)
 
     if utama is not None and utama.detektor.status == STATUS_VALIDASI:
-        info = f"ID {utama.id_orang} validasi diam: {utama.detektor.sisa_timer:.1f} dtk lagi. Bangun/gerak = batal"
+        info = f"ID {utama.id_orang} validasi diam: {utama.detektor.sisa_timer:.1f} dtk lagi. Bangun = batal"
     elif utama is not None and utama.detektor.status == STATUS_JATUH:
         info = f"SEGERA CEK KONDISI ID {utama.id_orang}. Tekan R untuk reset"
     elif jumlah_terlihat == 0 and status_global == STATUS_AMAN:
@@ -1154,8 +1258,7 @@ class AplikasiDeteksi:
             f"Subjek: Orang ID #{item.id_orang}\n"
             f"Lokasi: {config.NAMA_LOKASI}\n"
             f"Waktu: {sekarang.strftime('%d-%m-%Y %H:%M:%S')}\n"
-            f"Status: terbaring diam selama {config.DURASI_TIMER_DIAM:.0f} detik "
-            "setelah penurunan posisi mendadak.\n"
+            f"Status: {teks_alasan_jatuh(item.detektor)}.\n"
             "Mohon segera cek kondisi di lokasi."
         )
         item.waktu_notif_terakhir = t

@@ -114,8 +114,8 @@ main{max-width:var(--lebar);margin:0 auto;padding:clamp(22px,3.4vw,40px) var(--j
 #events b{color:var(--tinta)}
 .event{display:grid;grid-template-columns:1fr;gap:12px;padding:16px 0;border-top:1px solid var(--garis)}
 .event:first-child{border-top:0;padding-top:2px}
-@media(min-width:600px){.event{grid-template-columns:118px minmax(0,1fr)}}
-.event img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:2px;background:#E7E5DC}
+@media(min-width:600px){.event{grid-template-columns:minmax(0,300px) minmax(0,1fr)}.event.tanpa-foto{grid-template-columns:minmax(0,1fr)}}
+.event-media{display:block;width:100%;max-width:100%;min-width:0}.event img{display:block;width:100%;max-width:100%;height:auto;aspect-ratio:auto;object-fit:contain;border-radius:2px;background:#E7E5DC}
 .event b{font-weight:650;font-size:.93rem}
 .event .muted{font-size:.85rem;margin-top:2px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -226,7 +226,7 @@ dl.stat dt:first-of-type,dl.stat dt:first-of-type+dd{border-top:0}
 
 <div class="grid">
 <section class="kartu kartu-kamera">
-<h2>Kamera langsung</h2>
+<div class="kartu-kepala"><h2>Kamera langsung</h2><button id="kamera-fullscreen" type="button" class="kamera-fullscreen" aria-pressed="false">Layar penuh</button></div>
 <img id="video" alt="Stream kamera belum aktif" data-active="0">
 <p id="video-info" class="catatan" role="status"></p>
 <p class="kosong">Kamera belum aktif. Mulai pemantauan setelah kamera terhubung.</p>
